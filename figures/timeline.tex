@@ -7,8 +7,8 @@
   label above/.style={above=6pt, align=center, font=\footnotesize},
   label below/.style={below=6pt, align=center, font=\footnotesize},
   era label/.style={font=\footnotesize\bfseries, align=center},
-  classical/.style={fill=NavyBlue, text=NavyBlue},
-  pinn/.style={fill=BurntOrange, text=BurntOrange},
+  rom/.style={fill=NavyBlue, text=NavyBlue},
+  cnn/.style={fill=BurntOrange, text=BurntOrange},
   neuralop/.style={fill=ForestGreen, text=ForestGreen},
   foundation/.style={fill=BrickRed, text=BrickRed},
 ]
@@ -17,72 +17,61 @@
 \draw[-{Stealth[length=6pt]}, line width=1.2pt, gray!60]
   (0,0) -- (20.5,0);
 
-% Era background shading (subtle)
-\fill[NavyBlue!8] (0,-1.6) rectangle (8.8,1.8);
-\fill[BurntOrange!8] (8.8,-1.6) rectangle (12.5,1.8);
-\fill[ForestGreen!8] (12.5,-1.6) rectangle (16.2,1.8);
+% Era background shading
+\fill[NavyBlue!8] (0,-1.6) rectangle (6.5,1.8);
+\fill[BurntOrange!8] (6.5,-1.6) rectangle (11.5,1.8);
+\fill[ForestGreen!8] (11.5,-1.6) rectangle (16.2,1.8);
 \fill[BrickRed!8] (16.2,-1.6) rectangle (20.2,1.8);
 
 % Era labels (top)
-\node[era label, NavyBlue] at (4.4, 1.5) {Classical Statistical};
-\node[era label, BurntOrange] at (10.65, 1.5) {PINNs};
-\node[era label, ForestGreen] at (14.35, 1.5) {Neural Operators};
+\node[era label, NavyBlue] at (3.25, 1.5) {ROM 時代};
+\node[era label, BurntOrange] at (9.0, 1.5) {CNN / U-Net 時代};
+\node[era label, ForestGreen] at (13.85, 1.5) {Neural Operators};
 \node[era label, BrickRed] at (18.2, 1.5) {Foundation Models};
 
 % Re-draw axis on top
 \draw[-{Stealth[length=6pt]}, line width=1.2pt, gray!60]
   (0,0) -- (20.5,0);
 
-% --- Classical era milestones ---
-% 1951: RSM
-\node[milestone, classical] (rsm) at (0.5, 0) {};
-\node[label above, NavyBlue] at (rsm) {1951\\[-1pt]\textbf{RSM}\\[-1pt]Box \& Wilson};
+% --- ROM era ---
+\node[milestone, rom] (pod) at (1.0, 0) {};
+\node[label above, NavyBlue] at (pod) {1987\\[-1pt]\textbf{Snapshot POD}\\[-1pt]Sirovich};
 
-% 1963: Kriging
-\node[milestone, classical] (kriging) at (2.8, 0) {};
-\node[label below, NavyBlue] at (kriging) {1963\\[-1pt]\textbf{Kriging}\\[-1pt]Matheron};
+\node[milestone, rom] (benner) at (3.5, 0) {};
+\node[label below, NavyBlue] at (benner) {2000s\\[-1pt]\textbf{ROM 黃金年代}\\[-1pt]POD + GP / RB};
 
-% 1989: DACE
-\node[milestone, classical] (dace) at (5.0, 0) {};
-\node[label above, NavyBlue] at (dace) {1989\\[-1pt]\textbf{DACE}\\[-1pt]Sacks \etal};
+\node[milestone, rom] (unet) at (5.5, 0) {};
+\node[label above, NavyBlue] at (unet) {2015\\[-1pt]\textbf{U-Net}\\[-1pt]Ronneberger};
 
-% 1995: Operator approx
-\node[milestone, classical] (chen) at (6.5, 0) {};
-\node[label below, NavyBlue] at (chen) {1995\\[-1pt]\textbf{Operator Approx}\\[-1pt]Chen \& Chen};
+% --- CNN / U-Net era ---
+\node[milestone, cnn] (guo) at (7.5, 0) {};
+\node[label below, BurntOrange] at (guo) {2016\\[-1pt]\textbf{CNN for CFD}\\[-1pt]Guo \etal};
 
-% 2002: PCE
-\node[milestone, classical] (pce) at (8.0, 0) {};
-\node[label above, NavyBlue] at (pce) {2002\\[-1pt]\textbf{gPC}\\[-1pt]Xiu \& Karniadakis};
+\node[milestone, cnn] (pinn) at (9.0, 0) {};
+\node[label above, BurntOrange] at (pinn) {2019\\[-1pt]\textbf{PINNs}\\[-1pt]Raissi \etal};
 
-% --- PINNs era milestones ---
-% 2019: PINNs
-\node[milestone, pinn] (pinns) at (10.0, 0) {};
-\node[label below, BurntOrange] at (pinns) {2019\\[-1pt]\textbf{PINNs}\\[-1pt]Raissi \etal};
+\node[milestone, cnn] (deepcfd) at (10.5, 0) {};
+\node[label below, BurntOrange] at (deepcfd) {2020\\[-1pt]\textbf{DeepCFD}\\[-1pt]\textbf{MeshGraphNet}};
 
-% 2021: DeepXDE
-\node[milestone, pinn] at (11.5, 0) {};
-\node[label above, BurntOrange] at (11.5, 0) {2021\\[-1pt]\textbf{DeepXDE}\\[-1pt]Lu \etal};
+% --- Neural Operators era ---
+\node[milestone, neuralop] (fno) at (12.2, 0) {};
+\node[label above, ForestGreen] at (fno) {2021\\[-1pt]\textbf{FNO \& DeepONet}\\[-1pt]Li; Lu \etal};
 
-% --- Neural operators era milestones ---
-% 2021: FNO & DeepONet
-\node[milestone, neuralop] (fno) at (13.0, 0) {};
-\node[label below, ForestGreen] at (fno) {2021\\[-1pt]\textbf{FNO \& DeepONet}\\[-1pt]Li \etal; Lu \etal};
+\node[milestone, neuralop] (graphcast) at (14.0, 0) {};
+\node[label below, ForestGreen] at (graphcast) {2023\\[-1pt]\textbf{GraphCast}\\[-1pt]\textbf{Transolver}};
 
-% 2023: GraphCast, Pangu
-\node[milestone, neuralop] (graphcast) at (15.0, 0) {};
-\node[label above, ForestGreen] at (graphcast) {2023\\[-1pt]\textbf{GraphCast}\\[-1pt]\textbf{Pangu-Weather}};
+\node[milestone, neuralop] (bench) at (15.5, 0) {};
+\node[label above, ForestGreen] at (bench) {2023\\[-1pt]\textbf{PDEBench}\\[-1pt]\textbf{GINO}};
 
-% --- Foundation era milestones ---
-% 2024: DPOT, Aurora, GenCast
+% --- Foundation era ---
 \node[milestone, foundation] (dpot) at (17.0, 0) {};
-\node[label below, BrickRed] at (dpot) {2024\\[-1pt]\textbf{DPOT, Aurora}\\[-1pt]\textbf{GenCast}};
+\node[label below, BrickRed] at (dpot) {2024\\[-1pt]\textbf{DPOT, Poseidon}\\[-1pt]\textbf{GenCast}};
 
-% 2025-26: PhysiX, Walrus
 \node[milestone, foundation] (physix) at (19.2, 0) {};
-\node[label above, BrickRed] at (physix) {2025--26\\[-1pt]\textbf{PhysiX, Walrus}\\[-1pt]Foundation Era};
+\node[label above, BrickRed] at (physix) {2025\\[-1pt]\textbf{PhysiX, Walrus}\\[-1pt]基礎模型時代};
 
 \end{tikzpicture}%
 }
-\caption{Evolution of surrogate modeling: from classical statistical methods to foundation models for science. Color coding indicates the four major eras discussed in this survey.}
+\caption{深度學習 CFD surrogate 的技術演進時間線。色彩標示本綜述討論的四個主要時代。}
 \label{fig:timeline}
 \end{figure}
