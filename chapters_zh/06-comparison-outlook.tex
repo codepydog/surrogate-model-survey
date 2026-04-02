@@ -1,4 +1,279 @@
 \section{比較、選型與展望}
 \label{sec:comparison}
 
-% 待撰寫
+走過前五章的旅程——從 Navier--Stokes 方程式的計算困境出發，經歷 POD 的線性壓縮、CNN 與 U-Net 的場到場映射、FNO 與 GNN 突破規則網格的限制，到 foundation model 的跨物理遷移——我們終於站在一個可以俯瞰全局的位置。
+本章首先以一張統一比較表彙整所有主要方法，接著提供具體的選型指南，然後直面尚未解決的開放挑戰，最後展望這個領域可能的未來走向。
+
+% ==================================================================
+\subsection{統一比較表}
+\label{sec:master-table}
+% ==================================================================
+
+\Cref{tab:master-comparison} 彙整了第二章至第五章介紹的所有主要方法。
+為了讓讀者在一張表中就能把握全貌，我們統一了比較維度：方法名稱、代表性年份、輸入表示、核心架構、幾何彈性（以 $\star$ 至 $\star\star\star$ 表示）、資料需求（以相對等級表示）、推論加速倍率（相對於傳統 CFD 求解器）、關鍵優勢與關鍵限制。
+
+{%
+\small
+\setlength{\LTcapwidth}{\textwidth}
+\begin{longtable}{@{}p{2.0cm} c p{1.5cm} p{1.8cm} c c c p{2.8cm} p{2.8cm}@{}}
+\caption{主要 CFD surrogate 方法的統一比較。「幾何彈性」以 $\star$--$\star\star\star$ 表示（越多越靈活）。「資料需求」以相對等級表示：低（$<$50 筆）、中（50--500 筆）、高（$>$500 筆）。「推論加速」為相對於同等規模傳統 CFD 的典型倍率。}
+\label{tab:master-comparison} \\
+\toprule
+\textbf{方法} & \textbf{年份} & \textbf{輸入表示} & \textbf{架構} & \textbf{幾何彈性} & \textbf{資料需求} & \textbf{推論加速} & \textbf{關鍵優勢} & \textbf{關鍵限制} \\
+\midrule
+\endfirsthead
+\caption[]{（續）} \\
+\toprule
+\textbf{方法} & \textbf{年份} & \textbf{輸入表示} & \textbf{架構} & \textbf{幾何彈性} & \textbf{資料需求} & \textbf{推論加速} & \textbf{關鍵優勢} & \textbf{關鍵限制} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{9}{r}{\small\itshape 接下頁} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+% --- ROM methods (Ch2) ---
+POD+GP & 1987/ 2006 & 快照矩陣 & SVD + Gaussian Process & $\star$ & 低 & $10^2$--$10^3\times$ & 數學最優、內建 UQ、小樣本高效 & 線性假設、高維參數空間失效 \\
+\addlinespace
+POD+DNN & 2018 & 快照矩陣 & SVD + MLP & $\star$ & 低--中 & $10^2$--$10^3\times$ & 非線性插值、保留 POD 結構 & 仍受限於線性基底、幾何固定 \\
+\addlinespace
+
+% --- Voxel-based methods (Ch3) ---
+CNN & 2016 & 體素網格 & Convolutional layers & $\star$ & 中 & $10^3\times$ & 概念簡單、推論極快 & 缺乏多尺度能力、無跳躍連接 \\
+\addlinespace
+U-Net & 2015/ 2020 & 體素網格 & Encoder-decoder + skip & $\star$ & 中 & $10^3\times$ & 多尺度、銳利梯度、成熟工具鏈 & 解析度鎖定、體素化浪費 \\
+\addlinespace
+3D U-Net & 2016/ 2024 & 3D 體素 & 3D Encoder-decoder + skip & $\star$ & 中--高 & $10^3\times$ & 直接處理 3D 場、工業驗證 & 記憶體需求大、幾何必須規則 \\
+\addlinespace
+
+% --- Spectral methods (Ch4) ---
+FNO & 2021 & 規則網格 & Fourier layers & $\star$ & 中 & $10^3\times$ & 解析度不變、全局感受野 & 僅限規則域、Gibbs 效應 \\
+\addlinespace
+U-FNO & 2022 & 規則網格 & Fourier + skip conn. & $\star$ & 中 & $10^3\times$ & 多尺度 + 頻域全局性 & 同 FNO \\
+\addlinespace
+Geo-FNO & 2023 & 可變形域 & Diffeomorphism + FFT & $\star\star$ & 中 & $10^2$--$10^3\times$ & 不規則幾何可映射 & 需要可學習的域變形 \\
+\addlinespace
+SFNO & 2023 & 球面網格 & 球諧函數 layers & $\star\star$ & 高 & $10^3$--$10^4\times$ & 球面域天然基底、全球模型 & 限於球面拓撲 \\
+\addlinespace
+
+% --- Graph methods (Ch4) ---
+MeshGraphNet & 2021 & 非結構 mesh & Message passing GNN & $\star\star\star$ & 中--高 & $10^2$--$10^3\times$ & 任意拓撲、自適應加密 & 長程交互需多層、擴展性差 \\
+\addlinespace
+GraphCast & 2023 & Multi-mesh & Multi-scale GNN & $\star\star\star$ & 高 & $10^3$--$10^4\times$ & 行星級驗證、多尺度 & 工程複雜度極高 \\
+\addlinespace
+
+% --- Transformer methods (Ch4) ---
+GNOT & 2023 & 異質輸入 & Cross-attention & $\star\star\star$ & 中--高 & $10^2$--$10^3\times$ & 多輸入函數、靈活查詢 & 訓練成本高 \\
+\addlinespace
+Transolver & 2024 & 任意點集 & Slicing attention & $\star\star\star$ & 中--高 & $10^2$--$10^3\times$ & 6 個 benchmark SOTA、物理切片 & 較新、大規模驗證不足 \\
+\addlinespace
+
+% --- Point cloud & hybrid (Ch4) ---
+DoMINO & 2025 & 點雲 & 多尺度迭代 & $\star\star\star$ & 中--高 & $10^3$--$10^4\times$ & 免 mesh、工業點雲友好 & 多尺度分解設計複雜 \\
+\addlinespace
+GINO & 2023 & SDF+圖+頻域 & 混合 (GNN+FNO) & $\star\star\star$ & 中--高 & $10^4\times$ & 26,000$\times$ 加速、3D 大規模 & 架構複雜度高 \\
+\addlinespace
+
+% --- Foundation models (Ch5) ---
+DPOT & 2024 & 規則網格 & Denoising Transformer & $\star\star$ & 極高（預訓練） & $10^3\times$ & 跨 PDE 遷移、0.5B 參數 & 需大規模預訓練資料 \\
+\addlinespace
+Poseidon & 2024 & 規則網格 & Multi-scale Op.\ Trans. & $\star\star$ & 極高（預訓練） & $10^3\times$ & Zero/few-shot 遷移、15 個任務驗證 & 主要驗證於 2D benchmark \\
+
+\end{longtable}
+}%
+
+從這張表中，可以辨識出三個貫穿整段技術演進的趨勢：
+
+\paragraph{趨勢一：資料需求隨架構複雜度增長。}
+POD+GP 在 20--50 筆模擬資料下即可運作；U-Net 通常需要數百筆；而 foundation model 的預訓練則需要橫跨多個 PDE 族群的數千甚至數萬筆模擬。
+這並非巧合——更強大的模型擁有更多的可學習參數，需要更大量的資料來約束這些參數，防止過擬合。
+這也是為什麼 POD+GP 在小資料場景下仍然難以被打敗：當資料稀缺時，簡單模型的統計效率是一種結構性優勢。
+
+\paragraph{趨勢二：推論加速隨架構先進度提升。}
+從 POD 的 $10^2\times$ 到混合方法（GINO）的 $10^4\times$，推論速度的提升跨越了兩個數量級。
+這個趨勢的驅動力不僅是算法的進步，更是硬體-軟體協同優化的結果：CNN 和 FNO 天然適合 GPU 的大規模平行運算，而 GNN 的不規則記憶體存取模式則限制了其硬體利用率。
+GINO 和 DoMINO 這類新方法在設計之初就考慮了 GPU 友好的計算模式，因此在加速比上達到了新的高度。
+
+\paragraph{趨勢三：物理整合呈現 U 形分佈。}
+一個值得玩味的觀察是：物理知識的整合程度在方法的時間線上並非單調遞增，而是呈現 U 字形。
+最早的 ROM 方法（POD）直接建立在 PDE 的數學結構上——基底來自實際的物理場快照，投影空間尊重守恆律。
+中間世代的純資料驅動方法（CNN、U-Net、vanilla FNO）則幾乎不編碼任何物理先驗，完全依賴資料學習。
+最新的 foundation model 又重新擁抱物理：DPOT 用去噪預訓練迫使模型學習 PDE 解的內在結構，Poseidon 用 time-conditioned 正規化編碼時間演化的數學形式，CoDA-NO 的 codomain tokenization 尊重不同物理量的語義差異。
+這個 U 形軌跡暗示著：\emph{最有效的方法，往往是那些找到資料驅動與物理先驗之間最佳平衡點的方法。}
+
+\begin{practitioner}
+\textbf{PhysicsNeMo 資料中心技術選型回顧}
+
+\medskip
+\noindent 回顧整張比較表，PhysicsNeMo 資料中心熱模擬案例選擇 3D U-Net 的理由現在更加清晰：
+
+\begin{itemize}[nosep]
+  \item \textbf{幾何特性}：矩形熱通道是最規則的 3D 幾何——體素化幾乎零浪費，完美匹配卷積操作。在這個場景中，$\star\star\star$ 級的幾何彈性根本用不上。
+  \item \textbf{資料規模}：768 筆 OpenFOAM 模擬，恰好落在 U-Net 的甜蜜區間（中量資料），不足以發揮 foundation model 的優勢，但足以讓 U-Net 充分訓練。
+  \item \textbf{推論需求}：$10^3\times$ 的加速已足以支撐設計階段的 what-if 探索。不需要 $10^4\times$ 的極端加速。
+  \item \textbf{工程成熟度}：3D U-Net 是最成熟、最容易除錯的架構——這在工業部署中往往比 SOTA 精度更重要。
+\end{itemize}
+
+\medskip
+\noindent\textbf{什麼時候該考慮升級？}三個觸發條件：
+\begin{enumerate}[nosep]
+  \item \textbf{幾何變複雜}：機房從矩形變成 L 形、多層樓——體素化浪費飆升，應考慮 MeshGraphNet 或 DoMINO。
+  \item \textbf{需要 resolution invariance}：客戶要求在不同網格密度上都能推論——應考慮 FNO 或 Transolver。
+  \item \textbf{需要跨場景遷移}：從一種機房佈局遷移到完全不同的佈局，不想重新訓練——應關注 DPOT/Poseidon 等 foundation model 的進展。
+\end{enumerate}
+\end{practitioner}
+
+
+% ==================================================================
+\subsection{選型指南}
+\label{sec:selection-guide}
+% ==================================================================
+
+面對如此豐富的方法景觀，實踐者最常問的問題是：\emph{我該用哪一個？}
+以下提供八條具體的決策啟發式，每一條都對應一種典型的問題特徵：
+
+\begin{enumerate}[leftmargin=2em]
+  \item \textbf{規則網格 + 固定幾何} $\to$ 3D U-Net。
+  這正是 PhysicsNeMo 資料中心案例的選擇。當幾何可以乾淨地映射到體素網格，且不需要跨解析度推論時，U-Net 的成熟度、推論速度與除錯便利性使它成為最穩妥的起點。
+
+  \item \textbf{規則網格 + 需要解析度彈性} $\to$ FNO 或 U-FNO。
+  當客戶可能在不同的網格密度上部署模型——例如設計階段用粗網格快速篩選、驗證階段用細網格精確評估——FNO 的 resolution invariance 是不可替代的優勢。
+
+  \item \textbf{非結構化 mesh} $\to$ MeshGraphNet。
+  當幾何不規則且 CFD 求解器已經產出了非結構化 mesh 時，MeshGraphNet 可以直接消化 mesh 拓撲，省去體素化的前處理開銷與精度損失。
+
+  \item \textbf{複雜 3D 幾何} $\to$ GINO 或 DoMINO。
+  對於工業級的複雜三維幾何——汽車車體、渦輪葉片、多組件機房——GINO 的混合架構（SDF + GNN + FNO）或 DoMINO 的點雲操作提供了最高的幾何自由度。
+
+  \item \textbf{長程交互 + 複雜幾何} $\to$ Transolver。
+  當流場中存在跨越整個計算域的長程耦合——例如入口條件強烈影響遠處出口的溫度分佈——Transolver 的物理感知切片注意力提供 $O(1)$ 跳數的全局連接，避免 GNN 逐跳傳播的瓶頸。
+
+  \item \textbf{少量資料 + 已知方程式} $\to$ Physics-informed training。
+  當每筆 CFD 模擬極其昂貴（如 LES 或 DNS），只有數十筆訓練資料時，將 PDE 殘差加入損失函數可以用物理先驗彌補資料不足。PhysicsNeMo 的 physics-informed 模式僅需 64 筆模擬，比純資料驅動減少 12 倍。
+
+  \item \textbf{多 PDE 家族} $\to$ DPOT 或 Poseidon（fine-tune）。
+  當團隊需要同時處理多種物理問題——例如同一平台上做熱模擬、結構分析與電磁場計算——預訓練 foundation model 的遷移學習能力可以顯著降低每個下游任務的訓練成本。
+
+  \item \textbf{低維參數空間（$<$50 配置）} $\to$ POD+GP。
+  這是最容易被忽視的建議：\emph{別用深度學習}。當設計空間只有幾個參數且模擬配置少於約 50 種時，POD+GP 的統計效率、數學保證與內建 UQ 使它成為一個很難被打敗的 baseline。2024 年 NeurIPS ML4CFD 競賽的結果已經證明了這一點。
+\end{enumerate}
+
+這八條啟發式的核心訊息是：\textbf{方法的選擇取決於問題的特性，而非方法的新穎程度。}
+最先進的架構用在錯誤的問題上，效果可能不如一個簡單的 baseline。
+工程問題永遠是「用最少的資源得到夠好的答案」——而這個「夠好」的定義，只有面對具體問題的工程師自己知道。
+
+
+% ==================================================================
+\subsection{Open Challenges}
+\label{sec:open-challenges}
+% ==================================================================
+
+儘管過去五年的進展令人振奮，CFD surrogate model 要從實驗室走向大規模工業部署，仍面臨多個根本性的開放挑戰。
+
+\paragraph{1. Out-of-distribution 泛化。}
+目前所有的 surrogate model——無論架構多麼先進——都在一個隱含的假設下運作：推論時的輸入應落在訓練資料的分佈之內。
+當輸入偏離訓練分佈時，模型不會報錯，而是\emph{靜默地}給出看似合理但可能嚴重偏差的預測。
+這種「沉默失敗」（silent failure）在安全攸關的工程場景中是不可接受的。
+一個資料中心熱模型如果在訓練分佈外悄悄預測出偏低 5°C 的溫度，可能導致冷卻系統欠設計而引發硬體過熱。
+OOD 檢測——讓模型「知道自己不知道什麼」——是走向可信部署的必要條件。
+
+\paragraph{2. 不確定性量化。}
+與 OOD 檢測密切相關的是不確定性量化（Uncertainty Quantification, UQ）。
+本綜述涵蓋的大多數方法——CNN、U-Net、FNO、GNN、Transformer——都只提供\textbf{點估計}（point estimate）：一個單一的預測值，不附帶任何信心度指標。
+工程師需要的不僅是「預測溫度是 42°C」，而是「預測溫度是 42$\pm$3°C，95\% 信賴區間」。
+POD+GP 天然提供後驗不確定性，擴散模型透過多次採樣提供經驗性的 UQ，Bayesian Neural Operator~\cite{Magnani2024} 則從原理上推導後驗分佈——但這些方法各有代價（計算成本、近似精度），目前尚無一個在精度、效率與理論嚴謹性之間取得完美平衡的方案。
+
+\paragraph{3. 暫態模擬與誤差累積。}
+本綜述的絕大多數案例——包括 PhysicsNeMo 資料中心——都處理\textbf{穩態}（steady-state）問題：給定邊界條件，預測收斂後的流場。
+然而，許多工業場景需要\textbf{暫態}（transient）預測：流場隨時間的演化。
+自迴歸式的 rollout——用前一步的預測作為下一步的輸入——會導致誤差在時間步上\emph{指數累積}。
+即使每步的誤差僅有 1\%，經過 100 步 rollout，累積誤差可能已無法接受。
+如何在長時間的 rollout 中維持精度，是暫態 surrogate 面臨的核心挑戰。
+Geneva \& Zabaras~\cite{Geneva2020} 的物理約束自迴歸方法和 GenCast~\cite{Price2024} 的擴散式 rollout 提供了部分解答，但距離通用的解決方案仍有相當距離。
+
+\paragraph{4. 多物理場耦合。}
+真實的工程系統幾乎不存在「純粹的 CFD」——資料中心涉及熱傳（thermal）、氣流（fluid）與結構（structural）的耦合；電池設計涉及電化學、熱管理與機械應力；航空發動機涉及空氣動力、燃燒與材料疲勞。
+目前的 surrogate model 大多只處理單一物理場，多物理場耦合的聯合建模仍處於早期階段。
+CoDA-NO~\cite{Rahman2024} 的 codomain attention 為不同物理量之間的交互提供了一個框架，但真正的多物理場 surrogate——能同時預測溫度場、應力場與電場並捕捉它們之間的耦合效應——尚待實現。
+
+\paragraph{5. 資料效率 vs 模型規模的張力。}
+Foundation model 的核心承諾是透過大規模預訓練降低下游任務的資料需求。
+然而，預訓練本身需要海量的模擬資料——而高品質的 3D CFD 模擬極其昂貴。
+The Well~\cite{Ohana2024well} 提供了 15TB 的資料，但主要覆蓋 2D 與簡單 3D 問題。
+對於工業級的複雜 3D CFD（RANS、LES），尚不存在類似規模的開放資料集。
+這個「資料效率 vs 模型規模」的張力——大模型需要大資料，但大資料的生產本身就是需要解決的問題——是 foundation model 路線面臨的核心矛盾。
+
+\paragraph{6. 工業驗證與信任。}
+最後，也是最根本的：工業界對 surrogate model 的\textbf{信任}。
+傳統 CFD 有完善的驗證與確認（Verification and Validation, V\&V）標準體系——網格收斂性研究、物理一致性檢查、與實驗資料的系統比對。
+深度學習 surrogate 目前缺乏類似的 V\&V 框架。
+「模型在測試集上的 MSE 很低」不等於「模型在所有可能的工業場景中都可信」。
+建立 surrogate model 的 V\&V 標準——包括 OOD 檢測、不確定性校準、worst-case 性能保證——是讓這些方法從研究論文走向工程實踐的最後一哩路。
+
+\begin{practitioner}
+\textbf{Datacenter surrogate 的角色轉變}
+
+\medskip
+\noindent Surrogate model 在資料中心工程中的角色正在快速演進，可以分為三個階段：
+
+\begin{itemize}[nosep]
+  \item \textbf{現在：設計階段的 steady-state 評估。}
+  這正是 PhysicsNeMo 資料中心案例所展示的——在設計階段快速比較數十種機櫃配置的 worst-case 溫度分佈。模型接收靜態的幾何輸入，輸出穩態的溫度場。這已經為工程師節省了數十到數百倍的 CFD 計算時間。
+
+  \item \textbf{下一步：即時負載變化的暫態模型。}
+  真實的資料中心不是穩態的——工作負載在分鐘尺度上波動，伺服器開關機造成熱源的動態變化。下一代 surrogate 需要能在秒級時間內預測負載變化後的暫態溫度演化：「如果第三排的 GPU 集群突然從 50\% 負載跳到 100\%，10 分鐘後哪些機櫃會超溫？」這需要攻克上述的暫態 rollout 誤差累積問題。
+
+  \item \textbf{終極目標：自主冷卻優化的閉環 AI agent。}
+  最終願景是一個完全自主的數位孿生系統：surrogate model 即時預測溫度場 $\to$ 感測器資料校正預測（data assimilation）$\to$ 強化學習 agent 決定冷卻策略（調整風扇轉速、CRAH 送風溫度、活動地板閥門開度）$\to$ 系統在保持安全溫度的前提下最小化能耗。
+  Phaidra 和 Emerald AI 等公司已在工業冷卻控制領域展示了此類閉環 AI 系統的雛形，但完整的「surrogate + sensor fusion + RL agent」三位一體架構尚處於研究階段。
+\end{itemize}
+\end{practitioner}
+
+
+% ==================================================================
+\subsection{未來方向與結語}
+\label{sec:future-conclusion}
+% ==================================================================
+
+展望未來，四個方向值得特別關注：
+
+\paragraph{Foundation models for engineering CFD。}
+天氣預報領域的 foundation model（GraphCast、Aurora、GenCast）已經證明了大規模預訓練 + fine-tuning 範式在地球物理系統中的可行性。
+然而，天氣預報受益於數十年累積的標準化再分析資料（ERA5）和相對統一的物理方程（大氣動力學）。
+工程 CFD 的挑戰更為分散：幾何千差萬別、物理方程跨越不可壓縮流、可壓縮流、多相流、化學反應流等多個領域、網格格式缺乏統一標準。
+建構真正適用於工程 CFD 的 foundation model，需要解決資料標準化、幾何表示統一、以及跨物理領域的 tokenization 等基礎問題。
+Walrus~\cite{McCabe2025walrus} 和 PhysiX~\cite{Nguyen2025physix} 已經在這個方向上邁出了第一步。
+
+\paragraph{即時數位孿生。}
+Surrogate model 不是終點，而是數位孿生系統的核心引擎。
+完整的數位孿生需要三個組件的緊密協作：surrogate model 提供即時物理預測、感測器融合（sensor fusion）校正模型與現實之間的偏差、閉環控制（closed-loop control）根據預測做出即時決策。
+當 surrogate model 的推論速度達到毫秒級，它就具備了驅動即時控制迴路的能力——這是從「離線分析工具」到「線上決策引擎」的質變。
+
+\paragraph{Hybrid simulation：DL + 傳統求解器。}
+NeuralGCM~\cite{Kochkov2024} 的成功提示了一個務實的中間路線：不必用深度學習完全取代傳統求解器，而是讓兩者各展所長。
+傳統求解器負責大尺度的、物理上良好理解的動力學過程，深度學習負責小尺度的、難以參數化的物理過程（如紊流模型、次網格效應）。
+這種混合方法保留了傳統求解器的物理可解釋性與守恆性質，同時利用深度學習的非線性擬合能力處理傳統方法力不從心的環節。
+Um \etal\cite{Um2020} 的 Solver-in-the-Loop 方法是另一個例證：讓神經網路與可微分求解器在訓練過程中互動，使學到的模型天然地與物理求解器相容。
+
+\paragraph{開放生態。}
+最後，方法的進步需要生態的支撐。
+開放的預訓練權重讓新進者不必從零開始；標準化的資料集（如 PDEBench~\cite{Takamoto2023}、The Well~\cite{Ohana2024well}）使公平比較成為可能；統一的 benchmark 推動社群聚焦於真正重要的問題。
+物理基礎模型的生態建設尚處於起步階段——相比 NLP 領域的 Hugging Face 生態或電腦視覺的 torchvision 生態，physics-ML 社群仍缺乏一個讓研究者與工程師能輕鬆共享模型、資料與評估流程的統一平台。
+這個「基礎設施層」的缺失，可能比任何單一架構的突破更加制約整個領域的發展速度。
+
+\bigskip
+\begin{center}
+$\ast\quad\ast\quad\ast$
+\end{center}
+\bigskip
+
+站在 2026 年的此刻回望，深度學習 CFD surrogate 的發展軌跡清晰而令人鼓舞。
+十年前，用神經網路預測流場還是一個大膽的學術假設；五年前，U-Net 和 FNO 證明了這條路線的可行性；三年前，GraphCast 在全球天氣預報上擊敗了半世紀的數值方法積累；今天，foundation model 正在將「一模型一任務」的範式推向「一次預訓練、處處遷移」的新階段。
+
+然而，從學術 benchmark 到工業部署之間，仍橫亙著 OOD 泛化、不確定性量化、V\&V 標準等多道關卡。
+這些挑戰不會被單一的架構創新所解決——它們需要物理學、數學、計算機科學與工程實踐的深度交叉。
+
+對於今天的實踐者，最務實的建議或許也是最不性感的：\textbf{從問題出發，而非從方法出發。}
+理解你的幾何特性、資料預算與精度需求，然後在 \cref{tab:master-comparison} 中找到最匹配的方法——它可能是 1987 年的 POD，也可能是 2024 年的 Poseidon。
+工具永遠在演進，但工程問題的本質——用有限的資源做出夠好的決策——始終不變。
