@@ -2,7 +2,7 @@
 
 \input{preamble_zh}
 
-\title{代理模型綜述：從經典響應曲面到神經算子與基礎模型}
+\title{深度學習取代 CFD 模擬：從降階模型到基礎模型的技術演進}
 \author{研究筆記 --- 草稿}
 \date{\today}
 
@@ -11,20 +11,19 @@
 \maketitle
 
 \begin{abstract}
-代理模型——以低計算成本近似昂貴模擬的方法——已從 1950 年代的多項式響應曲面演進至能夠即時求解偏微分方程族的神經算子與基礎模型。本綜述追溯這一演進的完整軌跡，將方法組織為四個時代：經典統計代理模型（1951--2010s）、物理資訊神經網路（2017--2021）、神經算子（2019--2024）以及科學基礎模型（2023--2026）。我們提供一個沿四個軸向——輸入表示、架構、物理整合程度與泛化範圍——的統一分類法，並對精度、速度、資料效率及適用性進行全面比較。本綜述涵蓋約七十至八十篇關鍵文獻，旨在為實務工作者提供一張清晰的代理模型選型地圖。
+計算流體力學（CFD）模擬是工程設計與科學研究的核心工具，但其高昂的計算成本嚴重制約了設計迭代與即時決策的可能性。深度學習 surrogate model 的出現，為這個長期痛點提供了全新的解決途徑。本綜述以「問題 $\to$ 解法 $\to$ 新問題」的螺旋敘事，追溯深度學習如何一步步學會取代 CFD 求解器：從 Proper Orthogonal Decomposition 等傳統降階方法的線性假設限制，到 CNN 與 U-Net 實現場到場映射的突破，再到 Fourier Neural Operator、Graph Neural Network 與 Transformer 突破規則網格的限制，直至最新的 foundation model 實現跨物理場域的遷移學習。全文以 NVIDIA PhysicsNeMo 資料中心熱模擬案例為貫穿實例，在技術演進的每一個轉折點，從實踐者的視角解析具體的設計選擇——為什麼選 3D U-Net？輸入為何是 SDF 加正弦位置嵌入？什麼時候該考慮換用其他架構？本綜述涵蓋約五十至六十篇關鍵文獻，旨在為從事 CFD surrogate 開發的研究者與工程師提供一張完整的技術演進地圖。
 \end{abstract}
 
 \renewcommand{\contentsname}{目錄}
 \tableofcontents
 \newpage
 
-\include{chapters_zh/01-introduction}
-\include{chapters_zh/02-classical-methods}
-\include{chapters_zh/03-physics-informed}
-\include{chapters_zh/04-neural-operators}
+\include{chapters_zh/01-why-simulate}
+\include{chapters_zh/02-reduced-order}
+\include{chapters_zh/03-dl-enters-physics}
+\include{chapters_zh/04-beyond-regular-grids}
 \include{chapters_zh/05-foundation-models}
-\include{chapters_zh/06-taxonomy-comparison}
-\include{chapters_zh/07-conclusion}
+\include{chapters_zh/06-comparison-outlook}
 
 \printbibliography[heading=bibintoc, title={參考文獻}]
 
