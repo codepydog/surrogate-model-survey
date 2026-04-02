@@ -1,0 +1,88 @@
+\begin{figure}[tb]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  every node/.style={font=\small},
+  milestone/.style={circle, inner sep=2pt, minimum size=6pt, fill},
+  label above/.style={above=6pt, align=center, font=\footnotesize},
+  label below/.style={below=6pt, align=center, font=\footnotesize},
+  era label/.style={font=\footnotesize\bfseries, align=center},
+  classical/.style={fill=NavyBlue, text=NavyBlue},
+  pinn/.style={fill=BurntOrange, text=BurntOrange},
+  neuralop/.style={fill=ForestGreen, text=ForestGreen},
+  foundation/.style={fill=BrickRed, text=BrickRed},
+]
+
+% Main timeline axis
+\draw[-{Stealth[length=6pt]}, line width=1.2pt, gray!60]
+  (0,0) -- (20.5,0);
+
+% Era background shading (subtle)
+\fill[NavyBlue!8] (0,-1.6) rectangle (8.8,1.8);
+\fill[BurntOrange!8] (8.8,-1.6) rectangle (12.5,1.8);
+\fill[ForestGreen!8] (12.5,-1.6) rectangle (16.2,1.8);
+\fill[BrickRed!8] (16.2,-1.6) rectangle (20.2,1.8);
+
+% Era labels (top)
+\node[era label, NavyBlue] at (4.4, 1.5) {Classical Statistical};
+\node[era label, BurntOrange] at (10.65, 1.5) {PINNs};
+\node[era label, ForestGreen] at (14.35, 1.5) {Neural Operators};
+\node[era label, BrickRed] at (18.2, 1.5) {Foundation Models};
+
+% Re-draw axis on top
+\draw[-{Stealth[length=6pt]}, line width=1.2pt, gray!60]
+  (0,0) -- (20.5,0);
+
+% --- Classical era milestones ---
+% 1951: RSM
+\node[milestone, classical] (rsm) at (0.5, 0) {};
+\node[label above, NavyBlue] at (rsm) {1951\\[-1pt]\textbf{RSM}\\[-1pt]Box \& Wilson};
+
+% 1963: Kriging
+\node[milestone, classical] (kriging) at (2.8, 0) {};
+\node[label below, NavyBlue] at (kriging) {1963\\[-1pt]\textbf{Kriging}\\[-1pt]Matheron};
+
+% 1989: DACE
+\node[milestone, classical] (dace) at (5.0, 0) {};
+\node[label above, NavyBlue] at (dace) {1989\\[-1pt]\textbf{DACE}\\[-1pt]Sacks \etal};
+
+% 1995: Operator approx
+\node[milestone, classical] (chen) at (6.5, 0) {};
+\node[label below, NavyBlue] at (chen) {1995\\[-1pt]\textbf{Operator Approx}\\[-1pt]Chen \& Chen};
+
+% 2002: PCE
+\node[milestone, classical] (pce) at (8.0, 0) {};
+\node[label above, NavyBlue] at (pce) {2002\\[-1pt]\textbf{gPC}\\[-1pt]Xiu \& Karniadakis};
+
+% --- PINNs era milestones ---
+% 2019: PINNs
+\node[milestone, pinn] (pinns) at (10.0, 0) {};
+\node[label below, BurntOrange] at (pinns) {2019\\[-1pt]\textbf{PINNs}\\[-1pt]Raissi \etal};
+
+% 2021: DeepXDE
+\node[milestone, pinn] at (11.5, 0) {};
+\node[label above, BurntOrange] at (11.5, 0) {2021\\[-1pt]\textbf{DeepXDE}\\[-1pt]Lu \etal};
+
+% --- Neural operators era milestones ---
+% 2021: FNO & DeepONet
+\node[milestone, neuralop] (fno) at (13.0, 0) {};
+\node[label below, ForestGreen] at (fno) {2021\\[-1pt]\textbf{FNO \& DeepONet}\\[-1pt]Li \etal; Lu \etal};
+
+% 2023: GraphCast, Pangu
+\node[milestone, neuralop] (graphcast) at (15.0, 0) {};
+\node[label above, ForestGreen] at (graphcast) {2023\\[-1pt]\textbf{GraphCast}\\[-1pt]\textbf{Pangu-Weather}};
+
+% --- Foundation era milestones ---
+% 2024: DPOT, Aurora, GenCast
+\node[milestone, foundation] (dpot) at (17.0, 0) {};
+\node[label below, BrickRed] at (dpot) {2024\\[-1pt]\textbf{DPOT, Aurora}\\[-1pt]\textbf{GenCast}};
+
+% 2025-26: PhysiX, Walrus
+\node[milestone, foundation] (physix) at (19.2, 0) {};
+\node[label above, BrickRed] at (physix) {2025--26\\[-1pt]\textbf{PhysiX, Walrus}\\[-1pt]Foundation Era};
+
+\end{tikzpicture}%
+}
+\caption{Evolution of surrogate modeling: from classical statistical methods to foundation models for science. Color coding indicates the four major eras discussed in this survey.}
+\label{fig:timeline}
+\end{figure}
