@@ -1,4 +1,264 @@
 \section{突破規則網格的限制}
 \label{sec:beyond-grids}
 
-% 待撰寫
+上一章結尾，我們指出了 U-Net 及一切基於規則柵格的卷積方法的三個結構性瓶頸：體素化浪費、解析度鎖定、幾何泛化困難。
+這三個限制並非工程上的小麻煩——它們從根本上制約了 CFD 代理模型的適用範圍。
+本章將追蹤四條突破路線：頻域算子、圖網路、注意力機制、以及點雲與混合方法。
+每一條路線都從前一條留下的問題出發，最終在 benchmark 的比較中，我們將看到一個令人清醒的結論：沒有任何一種方法在所有場景中勝出。
+
+% ------------------------------------------------------------------
+\subsection{U-Net 的天花板}
+\label{sec:unet-ceiling}
+% ------------------------------------------------------------------
+
+讓我們更精確地釐清 U-Net 面臨的三堵牆：
+
+\begin{enumerate}[nosep]
+  \item \textbf{體素化的浪費：}所有幾何必須離散化到規則的三維柵格上。不規則幾何——L 形機房、彎曲管道、複雜葉輪——大量體素落在固體區域，既佔記憶體又不參與物理預測。在資料中心案例中，24.5\% 的體素已是填充浪費；若幾何更不規則，這個比例可能飆升至 50\% 以上。
+  \item \textbf{解析度鎖定：}卷積層的權重張量尺寸在訓練時固定。要從 $64^3$ 推論到 $256^3$，唯一的辦法是重新訓練——無法做到零樣本超解析（zero-shot super-resolution）。
+  \item \textbf{幾何泛化困難：}每個幾何族群需要獨立訓練。翼型模型看不懂汽車，資料中心模型無法預測工廠通風。原因很根本：卷積核在固定的空間相對位置上做加權平均，當幾何拓撲改變，這些相對位置關係就不再成立。
+\end{enumerate}
+
+這三個限制催生了一個核心問題：\emph{能否學習一個不依賴固定網格的映射，直接在函數空間中操作？}
+沿著這個問題，四條研究路線幾乎同時展開。
+
+\begin{practitioner}
+以資料中心案例量化體素化的代價：960$\times$96$\times$80 的體素網格中，24.5\% 是固體或填充（padding）——這意味著每次前向傳播，將近四分之一的 FLOPs 花在不產生物理意義的計算上。如果機房佈局從矩形改為 L 形，填充比例可能超過 40\%。這不僅浪費 GPU 記憶體，更直接拉低了推論吞吐量。
+\end{practitioner}
+
+% ------------------------------------------------------------------
+\subsection{頻域路線：Fourier Neural Operator}
+\label{sec:fno}
+% ------------------------------------------------------------------
+
+第一條突破路線來自一個深刻的觀念轉換：與其學習「固定解析度的輸入 $\to$ 固定解析度的輸出」，不如直接學習\textbf{函數到函數的映射}。
+
+\subsubsection{算子學習的概念}
+
+傳統神經網路學習的是向量之間的映射 $f: \mathbb{R}^n \to \mathbb{R}^m$。
+\textbf{算子學習}（operator learning）則是學習函數空間之間的映射 $\mathcal{G}: \mathcal{A} \to \mathcal{U}$，其中 $\mathcal{A}$ 是輸入函數空間（如初始條件或邊界條件的集合），$\mathcal{U}$ 是解函數空間。
+早在 1995 年，Chen \& Chen~\cite{Chen1995} 就證明了神經網路能以任意精度逼近非線性連續算子——這是算子學習的理論基石。
+Kovachki \etal\cite{Kovachki2023} 提供了這一領域最全面的數學框架，將各種神經算子方法統一在 kernel integral operator 的理論之下。
+
+Lu \etal\cite{Lu2021} 的 DeepONet 是第一個引起廣泛關注的算子學習架構。其設計基於 Chen \& Chen 定理，採用\textbf{分支-主幹}（branch-trunk）的雙網路結構：branch network 編碼輸入函數在若干感測點上的離散值，trunk network 編碼輸出函數的查詢座標，兩者的內積即為預測值。DeepONet 概念簡潔且理論保證完備，但其感測點的佈局在訓練後固定，限制了幾何靈活性。
+
+\subsubsection{FNO：卷積定理的妙用}
+
+Li \etal\cite{Li2021fno} 的 Fourier Neural Operator（FNO）提出了一個更激進的想法：\emph{既然線性 PDE 在頻域中是對角化的，何不直接在頻域中做算子學習？}
+
+FNO 的核心是 Fourier layer。每一層的更新規則為：
+\begin{equation}
+  v^{(\ell+1)}(x) = \sigma\!\Bigl(W^{(\ell)} v^{(\ell)}(x) + \mathcal{F}^{-1}\!\bigl(R^{(\ell)} \cdot \hat{v}^{(\ell)}\bigr)(x)\Bigr),
+  \label{eq:fourier-layer}
+\end{equation}
+其中 $\hat{v}^{(\ell)} = \mathcal{F}(v^{(\ell)})$ 是特徵場的 Fourier 變換，$R^{(\ell)}$ 是可學習的頻域權重矩陣（只保留前 $k_{\max}$ 個模態），$W^{(\ell)}$ 是逐點線性變換，$\sigma$ 是非線性激活。
+
+這個設計有三個顯著的結構優勢：
+
+\begin{itemize}[nosep]
+  \item \textbf{解析度不變性（resolution invariance）：}由於 $R^{(\ell)}$ 作用在截斷的 Fourier 模態上而非空間網格點上，同一組權重可以在不同解析度的網格上評估——在 $64^2$ 上訓練，在 $256^2$ 上推論，實現零樣本超解析。
+  \item \textbf{全局感受野：}Fourier 變換天然是全局操作——單一 Fourier layer 的感受野即覆蓋整個計算域，不需要像 CNN 那樣堆疊數十層才能達到全局感知。
+  \item \textbf{計算效率：}透過 FFT 實作，每層的計算複雜度為 $O(N \log N)$，其中 $N$ 是網格點總數，相較於全局注意力的 $O(N^2)$ 顯著更優。
+\end{itemize}
+
+\subsubsection{FNO 家族的擴展}
+
+FNO 的成功迅速催生了一系列變體，各自針對不同的限制進行突破：
+
+\begin{itemize}[nosep]
+  \item \textbf{U-FNO}~\cite{Wen2022}：將 U-Net 的跳躍連接引入 Fourier 空間，結合多尺度結構與頻域全局性，在多相流問題上顯著優於原始 FNO。
+  \item \textbf{Geo-FNO}~\cite{Li2023geofno}：透過可學習的微分同胚映射（diffeomorphism），將不規則幾何變形到規則域上再做 Fourier 變換——這是 FNO 處理非矩形幾何的關鍵延伸。
+  \item \textbf{F-FNO}~\cite{Tran2023}：將三維 Fourier 權重因式分解為沿各軸的獨立權重，大幅降低參數量，在多個 benchmark 上實現高達 83\% 的誤差下降。
+  \item \textbf{SFNO}~\cite{Bonev2023sfno}：以球諧函數（spherical harmonics）取代標準 FFT，為球面域上的 PDE（如全球氣候模型）提供自然的頻域基底。
+  \item \textbf{FourCastNet}~\cite{Pathak2022}：使用 Adaptive FNO（AFNO）作為 Vision Transformer 的核心模組，實現 0.25° 解析度的全球天氣預報——這是 FNO 思想從學術 benchmark 跨入地球科學實際應用的里程碑。
+\end{itemize}
+
+\subsubsection{FNO vs.\ U-Net：何時選誰？}
+
+FNO 並非 U-Net 的全面替代，而是互補。兩者各有勝場：
+
+\begin{itemize}[nosep]
+  \item \textbf{FNO 佔優：}需要跨解析度推論時；流場以低頻平滑結構為主（如壓力場、大尺度溫度分佈）；幾何可以映射到規則域。
+  \item \textbf{U-Net 佔優：}幾何固定且為規則柵格時；流場包含銳利不連續（如激波、接觸面）——Fourier 截斷導致 Gibbs 現象，模糊邊界；只需固定解析度推論。
+\end{itemize}
+
+然而，FNO 留下了一個根本性的遺憾：它仍然假設計算域可以映射到規則的矩形（或球面）。
+對於真正的非結構化網格——自適應加密的有限元素 mesh、粒子雲——Fourier 變換失去了數學基礎。
+這個缺口，正是圖網路路線要填補的。
+
+% ------------------------------------------------------------------
+\subsection{圖網路路線：直接在 mesh 上學習}
+\label{sec:gnn}
+% ------------------------------------------------------------------
+
+第二條路線的出發點極為直覺：\emph{CFD 模擬使用的非結構化 mesh，本身就是一張圖（graph）}——節點是 mesh cell 或頂點，邊連接相鄰的 cell。
+既然如此，何不直接在這張圖上做深度學習，省去一切體素化或域變形的麻煩？
+
+\subsubsection{從粒子到 mesh}
+
+Sanchez-Gonzalez \etal\cite{SanchezGonzalez2020} 的 Graph Network-based Simulator（GNS）率先展示了圖神經網路在物理模擬中的威力。
+GNS 將物理系統建模為交互粒子的圖：每個粒子是一個節點，鄰近粒子之間連邊。
+透過迭代的 message passing，每個粒子聚合鄰居的資訊來更新自身狀態——這在概念上正是 CFD 離散格式（finite volume、finite element）的「學習版本」。
+
+Pfaff \etal\cite{Pfaff2021} 的 MeshGraphNet 將這個思想從粒子推廣到\textbf{模擬 mesh 本身}。
+MeshGraphNet 的 message passing 方程為：
+\begin{equation}
+  \mathbf{h}_i^{(\ell+1)} = \mathbf{h}_i^{(\ell)} + \sum_{j \in \mathcal{N}(i)} \phi_e\!\bigl(\mathbf{h}_i^{(\ell)},\, \mathbf{h}_j^{(\ell)},\, \mathbf{e}_{ij}\bigr),
+  \label{eq:message-passing}
+\end{equation}
+其中 $\mathbf{h}_i^{(\ell)}$ 是節點 $i$ 在第 $\ell$ 層的隱狀態，$\mathcal{N}(i)$ 是鄰居集合，$\mathbf{e}_{ij}$ 是邊特徵（如邊長、相對位置），$\phi_e$ 是可學習的邊函數（通常由 MLP 實現）。
+殘差連接（$+ \mathbf{h}_i^{(\ell)}$）確保梯度在深層網路中穩定流動。
+
+MeshGraphNet 的核心優勢在於：它可以直接操作\textbf{任意拓撲}的非結構化 mesh。
+三角形、四面體、多面體——任何 CFD 求解器產出的 mesh 都能直接輸入，不需要插值到規則網格。
+更重要的是，它自然支持\textbf{自適應加密}（adaptive mesh refinement, AMR）：壁面附近加密的 mesh 在圖中表現為更密集的局部連接，MeshGraphNet 自動在這些區域投入更多的計算。
+
+Brandstetter \etal\cite{Brandstetter2022} 從理論角度進一步闡明了 message passing 的本質：每一步 message passing 可以被理解為一個\textbf{可學習的 PDE 離散格式}（learned stencil）。
+傳統有限差分法用固定的權重對鄰居值做線性組合來近似微分算子；message passing 則用神經網路來學習這些權重，讓離散格式本身成為可優化的對象。
+這個觀點建立了 GNN 與數值方法之間的深刻聯繫。
+
+\subsubsection{GraphCast：圖網路的行星級驗證}
+
+GNN 路線最壯觀的展示來自 DeepMind 的 GraphCast~\cite{Lam2023}，發表在 \emph{Science} 上。
+GraphCast 使用\textbf{多重 mesh}（multi-mesh）結構處理全球天氣預報：低解析度的 icosahedral mesh 捕捉行星尺度的環流，高解析度的 mesh 處理局部天氣系統，兩者之間透過跨尺度的邊連接進行資訊交換。
+在 1,380 個天氣變數上，GraphCast 在 90\% 以上的指標中超越了 ECMWF 的 HRES 數值預報系統——而推論時間從小時級降到分鐘級。
+
+\subsubsection{GNN 的長短}
+
+圖網路路線的優勢清晰明確：
+
+\begin{itemize}[nosep]
+  \item \textbf{幾何靈活性：}任意拓撲的 mesh 都能直接處理，不需要體素化或域變形。
+  \item \textbf{自然的局部性：}message passing 沿著 mesh 邊傳播，天然尊重幾何鄰近關係——這與 CFD 中「相鄰 cell 互相影響」的物理直覺完全一致。
+  \item \textbf{自適應精度：}mesh 在哪裡加密，GNN 就在哪裡投入更多計算。
+\end{itemize}
+
+然而，限制同樣顯著：
+
+\begin{itemize}[nosep]
+  \item \textbf{長程交互的瓶頸：}每層 message passing 只能傳播一跳（one hop）。要讓入口的資訊影響出口，需要堆疊與 mesh 直徑成正比的層數——$O(|\mathcal{E}| \cdot L)$ 的計算量在大型 mesh 上迅速變得昂貴。
+  \item \textbf{擴展性：}百萬級甚至億級的 mesh 節點需要圖分區（graph partitioning）和分散式訓練，工程複雜度遠高於規則柵格上的 CNN。
+\end{itemize}
+
+長程交互的困難，正是下一條路線——注意力機制——要解決的核心問題。
+
+\begin{practitioner}
+\textbf{「如果我的機房不是矩形？」選型指南：}
+
+\begin{itemize}[nosep]
+  \item \textbf{L 形佈局}→ MeshGraphNet：不規則幾何直接輸入，無需體素化填充。
+  \item \textbf{超大規模（$>$1 億 cells）}→ 考慮圖分區版本的 GNN 或多重 mesh 策略（如 GraphCast 架構的工程簡化版）。
+  \item \textbf{點雲資料（雷射掃描）}→ DoMINO（見 §\ref{sec:pointcloud}）：直接消化點雲，不需要先做 mesh 重建。
+  \item \textbf{複雜幾何 + 長程熱交互}→ Transolver（見 §\ref{sec:transformer}）：注意力機制突破 message passing 的距離限制。
+\end{itemize}
+\end{practitioner}
+
+% ------------------------------------------------------------------
+\subsection{注意力路線：Transformer 做算子學習}
+\label{sec:transformer}
+% ------------------------------------------------------------------
+
+GNN 的 message passing 逐跳傳播的特性，在面對需要全域資訊交換的問題時成為瓶頸。
+Transformer 的自注意力（self-attention）機制天然提供 $O(1)$ 跳數的全局連接——任何兩個節點之間的資訊可以在一層內直接交換。
+這個特性驅動了第三條路線的發展。
+
+Cao~\cite{Cao2021} 的 Galerkin Transformer 建立了注意力機制與 PDE 求解之間的數學聯繫：自注意力可以被理解為 Petrov--Galerkin 投影的離散化——query 對應試函數（test function），key-value 對應解函數（trial function）。
+這不僅是一個類比，而是一個嚴格的數學等價：在適當的正規化下，注意力矩陣的作用等同於在有限維子空間中尋找弱形式解。
+
+GNOT~\cite{Hao2023gnot}（General Neural Operator Transformer）處理了一個實務上常見但容易被忽視的問題：\textbf{異質輸入}。
+現實中的 PDE 問題往往同時涉及多個輸入函數（初始條件、邊界條件、源項）與多個標量參數（雷諾數、材料性質）。
+GNOT 透過專門的 cross-attention 模組處理這些異質輸入，避免了將一切強行壓扁為單一張量的笨拙做法。
+
+OFormer~\cite{Li2023oformer} 則專注於\textbf{離散化不變性}：透過 cross-attention，輸出可以在任意查詢點上評估，不受輸入離散化方式的約束。
+這與 FNO 的解析度不變性異曲同工，但實現機制完全不同——FNO 依靠 Fourier 基底，OFormer 依靠注意力核。
+
+最新的 Transolver~\cite{Wu2024} 提出了\textbf{物理感知切片注意力}（physics-aware slicing attention）：先將空間域分割為若干物理上有意義的區塊（slice），在區塊內做精細注意力，區塊間做粗粒度交互。
+這個設計將標準注意力的 $O(N^2)$ 複雜度降低到可控的範圍，同時保留了全局資訊交換的能力。
+Transolver 在六個公開 benchmark 上均達到最佳表現（SOTA），展示了 Transformer 路線的強勁競爭力。
+
+在理論層面，算子學習的基礎也在同步深化。
+Wang \etal\cite{Wang2022deeponet} 提出了改進的 DeepONet 架構（包括更好的初始化策略和多尺度 trunk network），顯著提升了原始 DeepONet 的訓練穩定性與精度。
+Lanthaler \etal\cite{Lanthaler2022} 則為 DeepONet 建立了嚴格的誤差估計理論，證明了在適當條件下，DeepONet 的逼近誤差可以以指數速率收斂——為算子學習的可靠性提供了數學保障。
+
+% ------------------------------------------------------------------
+\subsection{點雲與混合路線}
+\label{sec:pointcloud}
+% ------------------------------------------------------------------
+
+前述三條路線各有其前提假設：FNO 需要規則域（或可映射到規則域），GNN 需要完整的 mesh 連接資訊，Transformer 的注意力在超大規模問題上仍然昂貴。
+第四條路線試圖以更激進的方式打破這些限制。
+
+Ranade \etal\cite{Ranade2025} 的 DoMINO（Decomposable Multi-scale Iterative Neural Operator）直接在\textbf{點雲}上操作——不需要任何 mesh 結構，只要有空間座標和對應的物理量。
+DoMINO 採用多尺度分解策略：粗尺度捕捉全局趨勢，細尺度逐步修正局部細節，迭代精化直到收斂。
+這對於雷射掃描、LiDAR 量測等天然產出點雲而非 mesh 的工業場景尤其有吸引力。
+
+Li \etal\cite{Li2023gino} 的 GINO（Geometry-Informed Neural Operator）走了一條\textbf{混合}路線：
+以 SDF 編碼幾何、以圖神經網路處理局部交互、以 Fourier 層處理全局模式——三者整合為一個統一的框架。
+在三維工業 PDE 問題上，GINO 實現了相較於傳統求解器 26,000 倍的加速，展示了混合架構在大規模三維問題上的巨大潛力。
+
+Raonic \etal\cite{Raonic2024} 的 Continuous Neural Operator（CNO）則從另一個角度出發：定義在連續空間上的卷積算子，透過可學習的連續核函數在任意點上進行卷積，避免了離散化帶來的解析度限制。CNO 的理論框架保證了一致的逼近性質，不隨離散化方式改變。
+
+這些方法代表了 CFD 代理模型在「輸入格式」上的終極靈活性：從規則網格（U-Net）→ 頻域（FNO）→ 圖（GNN）→ 任意查詢點（Transformer）→ 原始點雲（DoMINO）→ 混合架構（GINO），表示的自由度不斷擴大。
+
+% ------------------------------------------------------------------
+\subsection{誰贏了？Benchmarks 的啟示}
+\label{sec:benchmark}
+% ------------------------------------------------------------------
+
+面對如此豐富的方法景觀，一個自然的問題是：到底哪種方法最好？
+
+Takamoto \etal\cite{Takamoto2023} 的 PDEBench 提供了第一個系統性的答案。
+PDEBench 涵蓋了從一維 Burgers 方程到三維不可壓 Navier--Stokes 的多種 PDE，在統一的資料集、預處理流程和評估指標下比較了主流方法。
+
+核心發現令人警醒：\textbf{沒有任何一種方法在所有問題上勝出。}
+FNO 在平滑、週期性問題上表現卓越，但在包含銳利梯度的問題上被 U-Net 超越。
+GNN 方法在不規則幾何上佔優，但在規則域上的效率不如基於柵格的方法。
+Transformer 方法展示了最好的泛化性，但訓練成本最高。
+
+\Cref{tab:method-comparison} 彙整了本章介紹的主要方法，從架構、輸入格式、幾何靈活性到關鍵優缺點，為實踐者提供一張快速選型的參考地圖。
+
+\begin{table}[htbp]
+\centering
+\caption{Ch4 主要方法比較。「幾何彈性」以 $\star$ 至 $\star\star\star$ 表示。}
+\label{tab:method-comparison}
+\small
+\begin{tabularx}{\textwidth}{@{}l l l c c X X@{}}
+\toprule
+\textbf{方法} & \textbf{輸入格式} & \textbf{架構} & \textbf{幾何彈性} & \textbf{推論速度} & \textbf{關鍵優勢} & \textbf{關鍵限制} \\
+\midrule
+U-Net         & 體素網格   & Encoder-decoder & $\star$          & 極快   & 銳利梯度、成熟工具鏈      & 解析度鎖定、浪費填充 \\
+DeepONet      & 感測點+座標 & Branch-trunk   & $\star\star$     & 快     & 理論保證完備、靈活查詢     & 感測點佈局固定 \\
+FNO           & 規則網格   & Fourier layers  & $\star$          & 快     & 解析度不變、全局感受野     & 僅限規則域、Gibbs 效應 \\
+U-FNO         & 規則網格   & Fourier+skip    & $\star$          & 快     & 多尺度+頻域全局性         & 同 FNO \\
+Geo-FNO       & 可變形域   & Diffeomorphism+FFT & $\star\star$  & 中     & 不規則幾何可映射          & 需要可學習的域變形 \\
+MeshGraphNet  & 非結構 mesh & Message passing & $\star\star\star$ & 中    & 任意拓撲、自適應加密      & 長程交互需多層、擴展性 \\
+GraphCast     & Multi-mesh  & Multi-scale GNN & $\star\star\star$ & 快    & 行星級驗證               & 工程複雜度高 \\
+GNOT          & 異質輸入   & Cross-attention  & $\star\star\star$ & 中    & 多輸入函數、靈活性        & 訓練成本高 \\
+Transolver    & 任意點集   & Slicing attention & $\star\star\star$ & 中   & 6 個 benchmark SOTA      & 相對較新、社群驗證中 \\
+DoMINO        & 點雲       & 多尺度迭代      & $\star\star\star$ & 快    & 免 mesh、工業點雲友好     & 需要多尺度分解設計 \\
+GINO          & SDF+圖+頻域 & 混合            & $\star\star\star$ & 快    & 26,000× 加速、3D 大規模  & 架構複雜度高 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+這張表格傳達的核心訊息是：\textbf{方法的選擇取決於問題的特性，而非方法的「先進程度」。}
+規則幾何 + 固定解析度 = U-Net 仍是最務實的選擇。
+需要跨解析度推論 = FNO 或其變體。
+不規則幾何 = GNN 或 Transformer。
+原始點雲 = DoMINO。
+大規模三維工業問題 = GINO 的混合架構。
+
+\begin{practitioner}
+\textbf{PhysicsNeMo 中各架構的支援現狀：}
+
+PhysicsNeMo 目前已內建支援的架構包括：3D U-Net、FNO、MeshGraphNet、DoMINO 以及 Transolver。這意味著上述所有主要路線都可以在同一框架下實驗，無需從零搭建基礎設施。
+
+\medskip
+\noindent\textbf{從 U-Net 遷移到其他架構需要改什麼？}
+
+\begin{itemize}[nosep]
+  \item \textbf{資料格式：}U-Net 使用規則的 $N \times C \times D \times H \times W$ 體素張量；MeshGraphNet 需要 VTK 格式的 mesh 轉為圖結構（node features + edge index + edge features）；DoMINO 只需要點座標 + 物理量。
+  \item \textbf{訓練配置：}FNO 需要指定截斷模態數 $k_{\max}$（通常 12--20）；GNN 需要設定 message passing 層數（通常 10--15）；Transformer 需要設定 attention head 數與 slicing 策略。
+  \item \textbf{推論流程：}U-Net 輸出固定解析度的體素；FNO 可直接輸出更高解析度；GNN 輸出在 mesh 節點上，需後處理插值到所需的可視化格式。
+\end{itemize}
+\end{practitioner}
