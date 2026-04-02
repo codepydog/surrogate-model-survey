@@ -1,4 +1,202 @@
 \section{從單任務到基礎模型}
 \label{sec:foundation}
 
-% 待撰寫
+前兩章我們見證了深度學習在 CFD 代理模型領域的快速發展：從 CNN 與 U-Net 的場到場映射，到 FNO 的頻域全局操作，再到 GNN 的任意幾何適應，以及 Transformer 的注意力機制。
+每一項突破都帶來了顯著的效能提升。
+然而，站在更高的視角回望，這些方法共享著一個根本性的限制——而這個限制，正在被一場全新的範式轉移所打破。
+
+% ------------------------------------------------------------------
+\subsection{所有方法的共同限制}
+\label{sec:single-task-limit}
+% ------------------------------------------------------------------
+
+第三、四章介紹的每一種模型——無論是 U-Net、FNO、DeepONet、GNN 還是 Transolver——都遵循同一套工作流程：
+選定一個 PDE 族群（例如不可壓縮 Navier--Stokes）、固定一種幾何類型（例如翼型或圓管），收集大量 CFD 模擬資料，從頭訓練一個專用模型。
+如果物理方程式改變了——從不可壓縮變成可壓縮、從層流變成紊流、從單相變成多相——就必須重新收集資料、重新設計輸入管線、重新從隨機初始化開始訓練。
+
+這種「一模型一任務」的模式在工程實踐中產生了嚴重的資源浪費：一個在翼型氣動力問題上訓練到收斂的模型，其學到的流場特徵——邊界層結構、壓力梯度分佈、渦旋脫落模式——對下游的管道流動或熱對流問題毫無幫助。
+模型之間不共享知識，每一次訓練都是從零開始。
+
+一個自然的問題隨之浮現：\emph{能否建構一個跨越不同物理問題共享知識的模型？}
+在自然語言處理領域，BERT 和 GPT 從海量文本中學到了語言的通用表示，然後透過 fine-tuning 適應各種下游任務。
+在電腦視覺領域，ImageNet 預訓練的特徵已成為事實上的起點。
+物理模擬能否走上同一條路？
+
+這便是\textbf{基礎模型}（foundation model）的核心願景。一個物理基礎模型應具備三個特性：
+\begin{enumerate}[nosep]
+  \item \textbf{多樣化預訓練}：在大量不同 PDE 族群與幾何類型的資料上進行預訓練，學習跨問題的共享物理表示。
+  \item \textbf{可遷移性}：預訓練後的模型可以透過少量資料 fine-tuning 到全新的物理問題或幾何條件，而非從頭訓練。
+  \item \textbf{規模效應}（scaling behavior）：模型效能隨著參數量與訓練資料量的增加而可預測地提升，遵循冪次律（power law）。
+\end{enumerate}
+
+以下各節將追蹤這個願景如何在 2023--2025 年間迅速從概念走向實現。
+
+% ------------------------------------------------------------------
+\subsection{預訓練 PDE 求解器}
+\label{sec:pretrained-solvers}
+% ------------------------------------------------------------------
+
+2024 年見證了一波預訓練 PDE 求解器的密集湧現，其核心思路驚人地一致：在大量異質 PDE 資料上訓練一個通用 backbone，然後遷移到特定下游任務。
+
+\paragraph{DPOT：去噪預訓練算子 Transformer。}
+Hao \etal\cite{Hao2024} 提出 DPOT（Denoising Pre-trained Operator Transformer），這是第一個真正意義上的大規模預訓練 PDE 求解器。
+DPOT 擁有高達 0.5B（5 億）個參數，在涵蓋 10 種以上 PDE 的資料集上進行預訓練。
+其預訓練策略借鑑了 masked autoencoder 的思想：對輸入物理場加入噪聲，訓練模型重建乾淨的場——這迫使模型學習 PDE 解的內在結構，而非僅僅記憶特定的輸入-輸出配對。
+預訓練完成後，DPOT 在多個下游 PDE 基準測試上透過 fine-tuning 達到了 state-of-the-art 的效能，顯著優於從頭訓練的同等規模模型。
+
+\paragraph{Poseidon：多尺度算子 Transformer。}
+Herde \etal\cite{Herde2024} 的 Poseidon 進一步精進了架構設計，引入了兩個關鍵創新：
+（1）多尺度 operator transformer 架構，能在不同空間解析度上同時處理物理場；
+（2）time-conditioned LayerNorm，將時間資訊注入正規化層而非作為額外輸入通道，讓同一模型能處理不同時間步長的預測。
+Poseidon 在 15 個下游 PDE 任務上展現了強大的 zero-shot 和 few-shot 遷移能力。
+
+\paragraph{CoDA-NO：沿輸出通道的注意力。}
+Rahman \etal\cite{Rahman2024} 觀察到不同 PDE 的輸出物理量（速度、壓力、溫度）具有不同的語義——與其將它們混在同一個特徵空間中，不如為每個輸出通道建立獨立的 token。
+CoDA-NO（Codomain Attention Neural Operator）沿輸出 codomain 維度進行 tokenization，然後在 token 之間施加 cross-attention，讓模型自動學習不同物理量之間的耦合關係。
+這種設計在多物理場（multi-physics）問題上展現了特別顯著的優勢。
+
+\paragraph{Scaling laws：規模定律的實證。}
+Subramanian \etal\cite{Subramanian2024} 提供了關鍵的實證基礎：在科學機器學習中，測試誤差確實遵循模型規模與資料量的冪次律。
+具體而言，他們觀察到：
+\begin{equation}
+  \varepsilon_{\text{test}} \;\propto\; N_{\text{params}}^{-\alpha}\;+\;N_{\text{data}}^{-\beta},
+  \label{eq:scaling-law}
+\end{equation}
+其中 $\alpha,\beta > 0$ 是依賴於具體問題的指數。
+這意味著與 LLM 類似，PDE 求解器的效能提升並非偶然——存在一條可預測的 scaling 路徑。
+
+\paragraph{MPP：多物理預訓練。}
+McCabe \etal\cite{McCabe2024} 的 Multiple Physics Pretraining（MPP）直接驗證了一個核心假設：\emph{在多種物理問題上聯合預訓練，比在單一問題上訓練更好}。
+即使目標只是求解某一特定 PDE，使用包含多種其他 PDE 資料的混合資料集進行預訓練，再 fine-tuning 到目標問題，效果一致優於僅用目標 PDE 資料從頭訓練。
+這為跨物理遷移學習提供了強有力的支持。
+
+\paragraph{The Well：15TB 的物理模擬資料集。}
+大規模預訓練需要大規模資料。Ohana \etal\cite{Ohana2024well} 發布了 The Well——一個橫跨 16 個物理領域、總量 15TB 的模擬資料集，涵蓋流體力學、電磁學、氣候科學等多個學科。
+The Well 之於物理基礎模型，猶如 ImageNet 之於電腦視覺——它提供了統一格式的大規模基準，使不同方法之間的公平比較成為可能，也為更大規模的預訓練打下資料基礎。
+
+\begin{practitioner}
+\textbf{能不能用預訓練模型 fine-tune 到我的資料中心熱模擬？}
+
+\medskip
+\noindent 理論上是可行的——Poseidon 等模型已展示了跨 PDE 遷移的能力。但現實中存在幾個層次的挑戰：
+
+\begin{itemize}[nosep]
+  \item \textbf{格式轉換：}預訓練模型通常要求特定的輸入格式（如固定解析度的二維切片），而資料中心 CFD 是三維非結構化網格。需要重新採樣與維度轉換的前處理管線。
+  \item \textbf{Predictor-Corrector fine-tuning：}NVIDIA 在 2025 年提出了一種高效的遷移策略——凍結預訓練 base model 的權重，僅訓練一個輕量的 corrector 網路來修正殘差。這種方法僅需 18 個標註樣本即可有效遷移，大幅降低了 fine-tuning 的資料需求。
+  \item \textbf{Multi-fidelity transfer：}另一個務實的策略是先在粗網格（計算便宜）上大量預訓練，再用少量精細網格（計算昂貴）的資料進行 fine-tuning，利用不同 fidelity 之間的知識遷移。
+  \item \textbf{現實：}截至目前，針對 datacenter thermal CFD 尚無公開的預訓練 checkpoint。現有的 foundation model 主要在二維 PDE benchmark 上訓練，距離三維工業級 CFD 還有明顯差距。
+\end{itemize}
+\end{practitioner}
+
+% ------------------------------------------------------------------
+\subsection{擴散模型做物理場 Surrogate}
+\label{sec:diffusion-surrogates}
+% ------------------------------------------------------------------
+
+與確定性模型直接輸出單一解不同，擴散模型（diffusion model）透過逐步去噪的過程生成物理場——這個看似迂迴的路線，為物理代理模型帶來了獨特的優勢。
+
+\paragraph{DiffusionPDE：係數與解的聯合分佈。}
+Huang \etal\cite{Huang2024} 提出 DiffusionPDE，將 PDE 係數場與解場視為一個聯合分佈進行建模。
+給定部分觀測（例如稀疏的溫度感測器讀數），模型能同時推斷出未觀測區域的物理場以及底層的 PDE 係數——這本質上是一個 inverse problem，而擴散模型的條件生成機制為此提供了天然的框架。
+
+\paragraph{CorrDiff：大氣降尺度。}
+Mardani \etal\cite{Mardani2025} 將擴散模型應用於大氣科學中的降尺度（downscaling）問題：從 25\,km 解析度的全球模式輸出生成 2\,km 解析度的區域預報。
+CorrDiff 先以確定性回歸模型生成大尺度場，再以殘差擴散模型填充小尺度細節，達到 500 倍於傳統降尺度方法的加速。
+更重要的是，擴散模型的多次採樣天然地提供了集合預報（ensemble forecast），每次生成的小尺度細節略有不同，反映了物理上的不確定性。
+
+\paragraph{GenCast：擴散集合天氣預報。}
+Price \etal\cite{Price2024} 的 GenCast 將擴散模型推到了更大的舞台：全球中期天氣預報。
+GenCast 在 97.4\% 的預報目標上擊敗了歐洲中期天氣預報中心（ECMWF）的業務集合預報系統 ENS，這不僅是機器學習的里程碑，也是擴散模型實用化的有力證明。
+
+\paragraph{為什麼擴散模型適合物理場？}
+擴散模型之所以特別適合物理代理建模，有四個結構性原因：
+\begin{itemize}[nosep]
+  \item \textbf{概率性輸出：}物理系統的許多問題本質上是 ill-posed 或具有多重解的（如紊流的多個可能演化路徑）。擴散模型自然地建模這種多模態分佈，而非被迫輸出一個「平均」解。
+  \item \textbf{內建不確定性量化：}多次採樣的離散程度直接反映預測的不確定性，無需額外的 UQ 模組。
+  \item \textbf{條件生成的靈活性：}可以輕鬆地在不同的觀測條件下進行推斷——同一個模型既能做正問題（給定係數預測解），也能做逆問題（給定部分觀測推斷全場）。
+  \item \textbf{與超解析的天然契合：}擴散模型在影像超解析領域的成功經驗可以直接遷移到物理場的降尺度問題上。
+\end{itemize}
+
+代價是推論速度：擴散模型需要數十到數百步去噪迭代，比確定性模型慢一到兩個數量級。
+在時間預算充裕且不確定性量化至關重要的場景（如天氣預報的集合預測、風險評估），這個代價是值得的；但在需要毫秒級推論的即時控制場景，目前仍需謹慎評估。
+
+% ------------------------------------------------------------------
+\subsection{天氣預報：CFD Surrogate 的 ImageNet Moment}
+\label{sec:weather-imagenet}
+% ------------------------------------------------------------------
+
+如果說前面幾節描述的是「可能性」，那麼天氣預報領域已經將這些可能性變成了\emph{現實}——而且規模之大、影響之深，堪稱 CFD 代理模型的 ImageNet moment。
+
+\paragraph{從 FourCastNet 到 GenCast 的快速演進。}
+2022 年，Pathak \etal\cite{Pathak2022} 的 FourCastNet 首次證明了基於 AFNO（Adaptive Fourier Neural Operator）的模型可以生成與傳統數值天氣預報品質相當的全球預報，且推論速度快了五個數量級。
+僅僅一年後，Lam \etal\cite{Lam2023} 的 GraphCast 以 GNN 架構登上了 \emph{Science}，在多數預報指標上超越了 ECMWF 的業務確定性模式 HRES。
+又一年後，Price \etal\cite{Price2024} 的 GenCast 以擴散模型進一步擊敗了 ECMWF 的集合預報系統。
+三年之內，從「能做到」到「超越最好的傳統方法」——這個加速度令人震撼。
+
+\paragraph{NeuralGCM：混合 ML+物理。}
+Kochkov \etal\cite{Kochkov2024} 的 NeuralGCM 走了一條折中路線：保留傳統大氣環流模式（GCM）的動力學核心，用神經網路替換其中最難以參數化的物理過程（雲、輻射、對流）。
+這個混合架構在多年氣候模擬中展現了出色的穩定性，證明了 ML 與物理求解器不必是二選一的關係，而可以各取所長。
+
+\paragraph{Aurora：大氣基礎模型。}
+Bodnar \etal\cite{Bodnar2024} 的 Aurora 將基礎模型的理念帶入天氣領域：一個 1.3B 參數的模型，在多種大氣變數和多個壓力層上進行預訓練，能夠遷移到不同的預報任務——從天氣預報到空氣品質預測。
+Aurora 的成功表明，即使在高度結構化的地球物理系統中，大規模預訓練 + fine-tuning 的範式依然奏效。
+
+\paragraph{對 CFD 代理模型的啟示。}
+本文不是天氣預報的綜述——我們關注的是天氣預報對\emph{更廣泛的 CFD 代理建模領域}的啟示：
+\begin{itemize}[nosep]
+  \item \textbf{範式可行性：}天氣預報的成功證明了 ML 代理模型可以在真實的、高維度、高後果的物理系統中達到甚至超越傳統數值方法的精度。
+  \item \textbf{資料與計算的力量：}這些成果的共同前提是大量高品質的訓練資料（數十年的全球再分析資料）與充足的計算資源。當工程 CFD 領域也具備類似規模的資料與計算時，同樣的突破完全可以期待。
+  \item \textbf{架構的收斂：}從 AFNO 到 GNN 到 Transformer 到 diffusion——天氣預報領域在短短三年內嘗試了幾乎所有主流架構，最終趨向 Transformer backbone + 領域特定設計的組合。
+  \item \textbf{混合方法的優勢：}NeuralGCM 的成功提示我們，完全取代傳統求解器未必是最佳路徑——保留物理核心、用 ML 補充不確定環節，可能是更穩健的策略。
+\end{itemize}
+
+% ------------------------------------------------------------------
+\subsection{最新前沿}
+\label{sec:latest-frontier}
+% ------------------------------------------------------------------
+
+2025 年，物理基礎模型的發展進一步加速，幾個值得關注的方向正在成形。
+
+\paragraph{PhysiX：物理模擬的 next-token prediction。}
+Nguyen \etal\cite{Nguyen2025physix} 將 LLM 的 next-token prediction 範式帶入物理模擬。
+PhysiX 擁有 4.5B 參數，將物理場離散化為 token 序列，以自迴歸方式逐 token 預測下一個時間步的物理狀態。
+這個方向令人興奮之處在於：它直接借用了 LLM 已被充分驗證的 scaling recipe（大模型、大資料、長訓練），問題在於物理場的空間結構是否能被一維的 token 序列充分捕捉。
+
+\paragraph{Walrus：流體專用基礎模型。}
+McCabe \etal\cite{McCabe2025walrus} 在 Polymathic AI 的支持下推出了 Walrus——一個專注於流體力學的基礎模型。
+與通用 PDE 基礎模型不同，Walrus 選擇在流體這個單一但極其豐富的物理領域中深耕，利用流體力學的特有結構（不可壓縮約束、渦度動力學、邊界層理論）來設計更高效的架構與訓練策略。
+這引發了一個有趣的路線之爭：是建構一個通用的「物理 GPT」更好，還是針對特定領域的專精模型更實用？
+
+\paragraph{Universal Physics Transformers：統一骨幹。}
+Alkin \etal\cite{Alkin2025} 提出了 Universal Physics Transformers（UPT），核心理念是建構一個可以高效擴展到不同物理問題的統一 Transformer backbone。
+UPT 將不同類型的物理資料（粒子、網格、體素）統一 tokenize 到同一個表示空間中，再透過標準的 Transformer 操作進行處理，實現了真正的架構統一。
+
+\paragraph{Latent Neural Operator：物理交叉注意力。}
+Wang \etal\cite{Wang2024lno} 的 Latent Neural Operator（LNO）在 latent space 中操作，透過 physics-cross-attention 機制將物理場的資訊壓縮到一組可學習的 latent tokens 中。
+這種設計大幅降低了記憶體需求（不需要在全解析度上進行 attention），同時保留了跨空間位置的全局資訊交換能力，為處理超大規模 3D 問題提供了可行的路徑。
+
+\paragraph{Bayesian Neural Operators：原理性的不確定性量化。}
+Magnani \etal\cite{Magnani2024} 將 Bayesian 推斷引入 neural operator 框架，提出了 Approximate Bayesian Neural Operators。
+不同於擴散模型透過多次採樣估計不確定性的「經驗性」做法，Bayesian Neural Operators 從後驗分佈出發，提供了有原理基礎的 UQ（uncertainty quantification）。
+對於安全關鍵的工程應用——例如核反應爐的溫度預測或航空發動機的疲勞分析——這種有原理支撐的不確定性估計尤其重要。
+
+\paragraph{收斂趨勢。}
+綜觀上述前沿工作，一個清晰的趨勢正在浮現：
+\textbf{Transformer backbone + physics-aware tokenization}。
+無論是 DPOT 的去噪預訓練、Poseidon 的多尺度設計、CoDA-NO 的 codomain 注意力、UPT 的統一表示，還是 PhysiX 的自迴歸生成——底層架構都收斂到了 Transformer。
+而差異化的關鍵，在於如何將物理場「切割」成 token：沿空間切（patch tokenization）、沿輸出通道切（codomain tokenization）、沿時間切（temporal tokenization）、壓縮到 latent space 後再切。
+Token 化策略的選擇，本質上決定了模型的歸納偏置——哪些物理結構容易被捕捉、哪些會被遺漏。
+
+\begin{practitioner}
+\textbf{PhysicsNeMo 生態 vs 學術前沿的定位}
+
+\medskip
+\noindent PhysicsNeMo 與學術界的 foundation models 扮演著互補但不同的角色：
+
+\begin{itemize}[nosep]
+  \item \textbf{PhysicsNeMo 的優勢：}提供工業級的訓練框架——支援 24 種以上的架構（FNO、DeepONet、GNN、Transformer 等）、多 GPU 分散式訓練、自動混合精度、完整的資料管線。對於希望在自有資料上訓練模型的工程團隊，PhysicsNeMo 是目前最成熟的選擇。
+  \item \textbf{PhysicsNeMo 的限制：}它是一個\emph{訓練框架}，而非一個預訓練的 foundation model。使用者仍需自行準備資料並從頭訓練模型——不提供可直接 fine-tune 的預訓練權重。
+  \item \textbf{學術 foundation models 的定位：}Poseidon、PhysiX、Walrus 等模型提供了預訓練的 checkpoint，理論上可以透過 fine-tuning 遷移到新問題。但這些模型目前主要在二維 PDE benchmark 上驗證，尚未在三維工業級 CFD 問題上經受考驗。
+  \item \textbf{差距正在縮小：}隨著 The Well 等大規模資料集的出現，以及 NVIDIA 持續將學術前沿整合到 PhysicsNeMo 框架中，工業級預訓練 foundation model 的出現只是時間問題。對於今天的實踐者，合理的策略是：用 PhysicsNeMo 框架 + 自有資料進行訓練，同時密切關注 foundation model 的進展，一旦出現適用於三維 CFD 的預訓練 checkpoint，便可無縫切換到 fine-tuning 模式。
+\end{itemize}
+\end{practitioner}
