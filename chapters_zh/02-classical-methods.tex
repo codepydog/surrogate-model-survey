@@ -1,0 +1,238 @@
+\section{古典代理方法（1951--2010 年代）}
+\label{sec:classical}
+
+% -----------------------------------------------------------------------
+\subsection*{動機：高精度的代價}
+% -----------------------------------------------------------------------
+
+現代工程與科學高度依賴高精度數值模擬：
+結構力學的有限元素分析（Finite Element Analysis, FEA）、氣動設計的計算流體力學（Computational Fluid Dynamics, CFD）、地下流動的儲層模擬器（reservoir simulators），以及地球系統科學的氣候模型（climate models）。
+此類模擬器的單次求值，可能需要在並行叢集上耗費數小時至數日的計算時間。
+因此，需要多次求值的任務——不確定性量化（uncertainty quantification）、全局優化（global optimization）、靈敏度分析（sensitivity analysis）或設計空間探索（design space exploration）——若直接使用模擬器，在計算上幾乎是不可行的。
+
+解決之道，在\emph{計算機實驗設計}（Design and Analysis of Computer Experiments, DACE）的旗幟下被正式化：以\emph{代理模型}（surrogate model）取代昂貴的黑盒模擬器——一種在有限模擬預算上訓練的低成本統計或數學近似~\cite{Sacks1989}。
+代理模型一旦建立，即可在毫秒內完成求值，滿足下游分析所需的數千次查詢。
+本節追溯古典方法的重要里程碑——從多項式響應曲面（polynomial response surfaces）到高斯過程回歸（Gaussian Process Regression）、徑向基函數（Radial Basis Functions）、支持向量回歸（Support Vector Regression）、多精度方法（multi-fidelity methods），以及多項式混沌展開（Polynomial Chaos Expansion）——並歸納最終促使深度學習時代到來的共同局限性。
+
+% -----------------------------------------------------------------------
+\subsection{響應曲面法}
+\label{sec:rsm}
+% -----------------------------------------------------------------------
+
+\paragraph{核心概念。}
+Box 與 Wilson 於 1951 年提出\emph{響應曲面法}（Response Surface Methodology, RSM），作為以實驗方式優化工業製程的框架~\cite{Box1951}。
+其關鍵洞見在於：將低階多項式擬合於小規模的實驗設計，即足以近似真實響應曲面（response surface），從而定位最優點。
+在 $d$ 個輸入變數 $\mathbf{x} = (x_1, \ldots, x_d)^\top$ 下，典型的二階模型為：
+
+\begin{equation}
+  \hat{y}(\mathbf{x}) = \beta_0
+    + \sum_{i=1}^{d} \beta_i x_i
+    + \sum_{i=1}^{d} \beta_{ii} x_i^2
+    + \sum_{i<j} \beta_{ij} x_i x_j
+    + \varepsilon,
+  \label{eq:rsm}
+\end{equation}
+
+其中係數 $\boldsymbol{\beta}$ 由結構化實驗設計（Design of Experiments, DOE）的資料透過普通最小二乘法（ordinary least squares）估計，$\varepsilon$ 假設為獨立同分布的高斯噪聲（i.i.d.\ Gaussian noise）。
+
+\paragraph{歷史意義。}
+響應曲面法在 1950 至 1980 年代間，成為化學工程、製程優化與工業品質管制的標準工具。
+中心複合設計（Central Composite Design）和 Box--Behnken 設計專門為此開發，以在最少實驗次數下支持有效的係數估計。
+
+\paragraph{局限性。}
+模型~\eqref{eq:rsm} 在全局上是二次的（globally quadratic）。
+即便加入交叉項（interaction terms），它也無法表示計算模擬中常見的多峰（multimodal）、高度非線性或強各向異性（strongly anisotropic）響應。
+這一局限性促使了更靈活代理模型的發展。
+
+% -----------------------------------------------------------------------
+\subsection{克里金法與高斯過程回歸}
+\label{sec:kriging}
+% -----------------------------------------------------------------------
+
+\paragraph{核心概念。}
+地統計學（geostatistics）提供了基礎洞見：空間相關的觀測值可以通過考慮相關結構的線性預測器，在未觀測位置處進行預測。
+Matheron 於 1963 年將此形式化為\emph{克里金法}（kriging）~\cite{Matheron1963}。
+Sacks~\etal 在 1989 年的奠基性論文中，將該思想引入計算機實驗領域，建立了計算機實驗設計與分析（Design and Analysis of Computer Experiments, DACE）框架~\cite{Sacks1989}。
+在此模型下，模擬器輸出 $y(\mathbf{x})$ 被視為高斯過程（Gaussian Process, GP）的一次實現：
+\[
+  Y(\mathbf{x}) \sim \mathcal{GP}\!\left(\mu,\, k(\mathbf{x}, \mathbf{x}')\right),
+\]
+其中 $\mu$ 為常數均值，$k$ 為平穩協方差核（stationary covariance kernel）（例如平方指數核（squared-exponential）或 Mat\'ern 族）。
+給定訓練觀測值 $\mathbf{y} = (y(\mathbf{x}_1), \ldots, y(\mathbf{x}_N))^\top$，組裝為相關矩陣 $\mathbf{R}$ 和相關向量 $\mathbf{r}(\mathbf{x})$，最佳線性無偏預測器（Best Linear Unbiased Predictor, BLUP）為：
+
+\begin{equation}
+  \hat{y}(\mathbf{x}) = \hat{\mu}
+    + \mathbf{r}(\mathbf{x})^\top \mathbf{R}^{-1}
+      \!\left(\mathbf{y} - \mathbf{1}\hat{\mu}\right),
+  \label{eq:kriging}
+\end{equation}
+
+其中 $\hat{\mu} = (\mathbf{1}^\top \mathbf{R}^{-1} \mathbf{1})^{-1}
+\mathbf{1}^\top \mathbf{R}^{-1} \mathbf{y}$ 是均值的廣義最小二乘（GLS）估計。
+高斯過程框架的關鍵優勢在於，它同時給出封閉形式的\emph{預測方差}（prediction variance）：
+
+\begin{equation}
+  s^2(\mathbf{x}) = \sigma^2
+    \!\left[1 - \mathbf{r}(\mathbf{x})^\top \mathbf{R}^{-1} \mathbf{r}(\mathbf{x})
+    + \frac{\left(1 - \mathbf{1}^\top \mathbf{R}^{-1}
+      \mathbf{r}(\mathbf{x})\right)^2}
+      {\mathbf{1}^\top \mathbf{R}^{-1} \mathbf{1}}\right],
+  \label{eq:kriging_var}
+\end{equation}
+
+在訓練點處等於零（精確插值），並隨預測位置遠離資料而增大。
+
+\paragraph{歷史意義。}
+克里金法迅速成為計算工程中最主流的代理方法。
+它通過期望改善（Expected Improvement）採集函數，支撐了\emph{高效全局優化}（Efficient Global Optimization, EGO）、貝葉斯優化（Bayesian optimization），以及眾多航空航天和汽車設計工作流程。
+預測方差~\eqref{eq:kriging_var} 提供了內建的不確定性量化（Uncertainty Quantification, UQ）——這是所有先前方法所缺乏的特性。
+
+\paragraph{局限性。}
+擬合高斯過程需要求解含 $N \times N$ 矩陣 $\mathbf{R}$ 的線性系統，計算成本為 $\mathcal{O}(N^3)$，記憶體需求為 $\mathcal{O}(N^2)$。
+這種三次方擴展限制了標準高斯過程代理模型僅能處理數千個訓練點的預算。
+透過最大似然估計（maximum likelihood estimation）的超參數估計進一步加重了計算負擔。
+此外，標準平穩核（stationary kernels）不適合高維輸入空間——在高維情況下，維度詛咒（curse of dimensionality）使相關結構幾乎趨於各向同性（isotropic）。
+
+% -----------------------------------------------------------------------
+\subsection{徑向基函數}
+\label{sec:rbf}
+% -----------------------------------------------------------------------
+
+\paragraph{核心概念。}
+Hardy 於 1971 年提出\emph{多二次插值}（multiquadric interpolation），作為一種從散亂點資料重建地形曲面（topographic surfaces）的無網格方法~\cite{Hardy1971}。
+插值器採用徑向對稱基函數（radially symmetric basis functions）的線性組合形式：
+
+\begin{equation}
+  s(\mathbf{x}) = \sum_{i=1}^{N} \lambda_i \,
+    \varphi\!\left(\|\mathbf{x} - \mathbf{x}_i\|\right),
+  \label{eq:rbf}
+\end{equation}
+
+其中 $\varphi$ 為選定的基函數，$\lambda_i$ 為通過在 $N$ 個訓練點上強制插值條件確定的權重。
+常用的 $\varphi$ 選擇包括高斯函數 $\varphi(r) = e^{-(\varepsilon r)^2}$、多二次函數 $\varphi(r) = \sqrt{1 + (\varepsilon r)^2}$，以及薄板樣條（thin-plate spline）$\varphi(r) = r^2 \ln r$。
+求解權重 $\boldsymbol{\lambda}$ 需要求逆一個 $N \times N$ 的插值矩陣，計算成本與克里金法相當。
+
+\paragraph{歷史意義。}
+徑向基函數（RBF）代理模型在 1990 至 2000 年代間，因其無網格特性和實作簡便而在結構及氣動外形優化中獲得廣泛應用。
+與響應曲面法不同，徑向基函數不受限於多項式函數形式，能夠表示複雜的非線性響應。
+
+\paragraph{局限性。}
+徑向基函數插值不提供概率解釋，因此沒有內建的不確定性量化。
+其性能對基函數 $\varphi$ 和形狀參數 $\varepsilon$ 的選擇高度敏感，兩者通常需通過交叉驗證（cross-validation）調整。
+與克里金法一樣，稠密線性系統的計算成本為 $\mathcal{O}(N^3)$。
+
+% -----------------------------------------------------------------------
+\subsection{支持向量回歸}
+\label{sec:svr}
+% -----------------------------------------------------------------------
+
+\paragraph{核心概念。}
+Vapnik 的統計學習理論（statistical learning theory）通過結構風險最小化（structural risk minimization）為非線性函數近似提供了另一種視角。
+\emph{支持向量回歸}（Support Vector Regression, SVR）的基礎由 Vapnik 在 1990 年代中期奠定，並通過 Smola 和 Sch\"olkopf 的教程~\cite{Smola2004} 廣為傳播。
+SVR 通過求解施加 $\varepsilon$-不敏感損失（$\varepsilon$-insensitive loss）的凸二次規劃（convex quadratic program）來擬合函數 $f(\mathbf{x}) = \mathbf{w}^\top \phi(\mathbf{x}) + b$：
+
+\begin{equation}
+  \min_{\mathbf{w},\, b,\, \boldsymbol{\xi},\, \boldsymbol{\xi}^*}
+    \frac{1}{2}\|\mathbf{w}\|^2 + C \sum_{i=1}^{N}(\xi_i + \xi_i^*)
+  \quad \text{s.t.} \quad
+  \begin{cases}
+    y_i - f(\mathbf{x}_i) \le \varepsilon + \xi_i,\\
+    f(\mathbf{x}_i) - y_i \le \varepsilon + \xi_i^*,\\
+    \xi_i,\, \xi_i^* \ge 0.
+  \end{cases}
+  \label{eq:svr}
+\end{equation}
+
+對偶解僅涉及內積 $\langle\phi(\mathbf{x}), \phi(\mathbf{x}')\rangle$，可用核函數（kernel function）$k(\mathbf{x}, \mathbf{x}')$ 替換（即\emph{核技巧}（kernel trick）），從而無需顯式計算 $\phi$ 即可在高維特徵空間中進行非線性回歸。
+
+\paragraph{歷史意義。}
+支持向量回歸將形式化的泛化界（generalization bounds）引入代理模型，並在整個 2000 年代的工程基準問題上展示了具有競爭力的精度。
+支持向量解（support vector solution）的稀疏性降低了與完整克里金法或徑向基函數插值器相比的預測成本。
+
+\paragraph{局限性。}
+支持向量回歸的精度高度依賴於核函數及其超參數的選擇，以及正則化常數 $C$ 和管寬（tube width）$\varepsilon$——所有這些都需要仔細的交叉驗證。
+二次規劃（quadratic program）在時間和記憶體上都隨 $N$ 二次方擴展，限制了其在中等規模資料集上的適用性。
+與高斯過程回歸不同，支持向量回歸不給出自然的不確定性估計。
+
+% -----------------------------------------------------------------------
+\subsection{多精度代理方法}
+\label{sec:multifidelity}
+% -----------------------------------------------------------------------
+
+\paragraph{核心概念。}
+在許多工程工作流程中，存在具有不同精度等級的模型層次：粗網格的 CFD 模擬可能只需秒級時間，而細網格的模擬則需要數小時。
+Kennedy 與 O'Hagan 在其 2000 年的論文~\cite{Kennedy2000} 中，形式化了一種結合此類資訊源的貝葉斯方法（Bayesian approach）。
+他們的\emph{自回歸}（autoregressive）模型通過以下方式關聯相鄰精度等級 $f_\ell$ 和 $f_{\ell-1}$：
+
+\begin{equation}
+  f_\ell(\mathbf{x}) = \rho_\ell \, f_{\ell-1}(\mathbf{x}) + \delta_\ell(\mathbf{x}),
+  \label{eq:mf}
+\end{equation}
+
+其中 $\rho_\ell$ 為純量縮放因子，$\delta_\ell$ 為獨立的高斯過程\emph{差異函數}（discrepancy function），用於捕捉精度等級間的系統性差異。
+$\rho_\ell$ 和差異高斯過程均從所有可用資料中聯合估計。
+
+\paragraph{歷史意義。}
+多精度代理模型從根本上改變了代理輔助設計的實際經濟效益：大量廉價的低精度求值提供響應的整體形狀資訊，而少量昂貴的高精度模擬則修正差異（discrepancy）。
+該框架在航空航天設計優化中尤為有影響力——其中風洞（wind-tunnel）、雷諾平均 Navier-Stokes（RANS）和大渦模擬（LES）模型自然構成精度層次。
+
+\paragraph{局限性。}
+自回歸模型~\eqref{eq:mf} 假設精度等級之間的關係在 $\rho$ 上是全局線性的，當低精度模型與高精度模型在結構上不一致時（例如不同物理或網格劃分），這一假設可能失效。
+高斯過程組件繼承了標準克里金法的 $\mathcal{O}(N^3)$ 成本和高維局限性。
+
+% -----------------------------------------------------------------------
+\subsection{多項式混沌展開}
+\label{sec:pce}
+% -----------------------------------------------------------------------
+
+\paragraph{核心概念。}
+當目標是不確定性傳播（uncertainty propagation）而非設計優化時，需要一種能夠編碼對不確定輸入參數 $\boldsymbol{\xi}$ 的全局函數依賴性的代理模型。
+在 Wiener 針對高斯輸入的原始均勻混沌（homogeneous chaos）基礎上，Xiu 與 Karniadakis 於 2002 年引入了\emph{廣義多項式混沌}（generalized Polynomial Chaos, gPC）框架~\cite{Xiu2002}，通過 Wiener--Askey 方案（Wiener--Askey scheme）將多項式族與分布相匹配，從而適應更廣泛的輸入分布類別。
+代理模型為一個譜展開式（spectral expansion）：
+
+\begin{equation}
+  u(\mathbf{x};\, \boldsymbol{\xi})
+    = \sum_{|\boldsymbol{\alpha}| = 0}^{p}
+      a_{\boldsymbol{\alpha}}(\mathbf{x})\,
+      \Psi_{\boldsymbol{\alpha}}(\boldsymbol{\xi}),
+  \label{eq:pce}
+\end{equation}
+
+其中 $\Psi_{\boldsymbol{\alpha}}$ 為多元正交多項式（multivariate orthogonal polynomials）（高斯分布對應 Hermite 多項式、均勻分布對應 Legendre 多項式等），$\boldsymbol{\alpha}$ 為多重指標（multi-index），係數 $a_{\boldsymbol{\alpha}}$ 通過 Galerkin 投影（Galerkin projection）或在模擬器求值上進行非侵入式回歸（non-intrusive regression）計算得出。
+
+\paragraph{歷史意義。}
+廣義多項式混沌為計算力學、熱傳導和流體力學中的前向不確定性量化（forward UQ），提供了一種嚴格的譜方法替代蒙特卡羅取樣（Monte Carlo sampling）。
+由於展開係數編碼了輸出的完整統計結構，矩（moments）、靈敏度指標（Sobol' indices）和概率分布均可從~\eqref{eq:pce} 中解析得出，無需額外取樣。
+
+\paragraph{局限性。}
+展開式~\eqref{eq:pce} 中的基函數項數以 $\binom{d + p}{p}$ 的速度增長，當隨機維度 $d$ 和多項式階數 $p$ 較高時，計算量將變得難以處理——這是維度詛咒（curse of dimensionality）的一種體現。
+稀疏多項式混沌展開技術（Sparse PCE，如 LARS-Lasso）可在一定程度上緩解這一問題，但根本的擴展性挑戰依然存在。
+
+% -----------------------------------------------------------------------
+\subsection{共同局限性與未來路徑}
+\label{sec:classical_limits}
+% -----------------------------------------------------------------------
+
+Forrester~\etal\ 在其 2008 年的教科書~\cite{Forrester2008} 中對古典代理方法進行了統一論述，該書至今仍是從業者的權威參考。
+儘管本章所述方法各有不同，但隨著模擬問題在規模和複雜性上的增長，它們共同的結構性局限性日益凸顯：
+
+\begin{enumerate}[leftmargin=1.5em]
+  \item \textbf{維度詛咒（Curse of Dimensionality）。}
+        所有古典方法在輸入維數增長時都迅速退化——無論是通過系統矩陣的二次擴展（$N^3$），還是基函數項數的組合爆炸。
+        實際工程問題通常涉及數十乃至數百個設計變數。
+
+  \item \textbf{缺乏物理感知。}
+        古典代理模型將模擬器視為純粹的黑盒。
+        它們無法強制執行守恆律（conservation laws）、對稱性約束（symmetry constraints）或已知的控制方程（governing equations），導致在訓練分布之外可能給出物理上不一致的預測。
+
+  \item \textbf{輸入空間依賴性。}
+        代理模型將固定長度的參數向量映射到純量或低維輸出。
+        空間分布的輸出（如完整的速度場或應力場）需要針對每個輸出位置建立獨立的代理模型，或進行降維步驟——兩者均會引入額外的近似誤差。
+
+  \item \textbf{缺乏跨幾何形狀的推廣能力。}
+        針對一種計算網格或域幾何形狀訓練的代理模型，必須完全重新訓練才能適應新的幾何形狀，這排除了後續章節深度學習方法所具備的跨問題族系的攤銷學習（amortized learning）能力。
+\end{enumerate}
+
+2017 至 2019 年間，深度學習（deep learning）、自動微分框架（automatic differentiation frameworks）與大規模 GPU 計算的融合，為代理模型開闢了質的全新可能。
+至關重要的是，神經網路可以通過損失項（loss terms）或架構歸納偏置（architectural inductive biases）嵌入物理知識，而其參數共享（parameter sharing）機制則使得跨幾何形狀和偏微分方程族系的推廣成為可能。
+第~\ref{sec:pinns} 章探討這一整合的第一波浪潮：物理知識神經網路（physics-informed neural networks）。

@@ -1,0 +1,108 @@
+\section{簡介}
+\label{sec:introduction}
+
+\subsection{計算瓶頸}
+
+現代工程與科學發現日益依賴計算模擬（computational simulation）。
+一次針對飛機機翼的高精度計算流體力學（Computational Fluid Dynamics, CFD）模擬，可能消耗數以萬計的 CPU 小時；完整的車輛碰撞模擬（crash simulation）可能佔用一個叢集運算數日；而一個橫跨數十年模型時間的氣候預測（climate projection），則需要在頂級超級電腦上進行數月的計算。
+當工作流程不僅需要一次，而是需要\emph{數千次}前向求值（forward evaluations）時——例如設計優化（design optimization）、不確定性量化（uncertainty quantification）、靈敏度分析（sensitivity analysis）或反問題（inverse problems）——這些計算成本便令人難以承受。
+分析人員希望探索的範疇與其實際能夠模擬的範疇之間的落差，驅動了數十年來對\emph{代理模型}（surrogate model）的探索：一種以低廉的計算代價重現昂貴模擬器輸入—輸出行為、且精度可接受的近似方法。
+
+這個概念看似簡單。
+在有限的高精度模擬預算下，建立一個統計或機器學習模型來擬合所獲得的資料，此後以代理模型取代原始求解器進行查詢。
+在過去七十五年中，代理模型本身的表達能力與通用性發生了根本性的變化。
+早期的多項式響應曲面（polynomial response surfaces）僅能在少數幾個設計變數上近似純量目標。
+如今，神經算子基礎模型（neural operator foundation models）可以攝取完整的時空場（spatiotemporal fields），跨偏微分方程（Partial Differential Equations, PDEs）族系進行推廣，並在毫秒內給出過去需要數小時才能完成的預測。
+從插值到推廣、從曲線擬合到算子學習（operator learning）的這一發展軌跡，正是本綜述的主題。
+
+代理模型的迫切需求，隨著\emph{數位孿生}（digital twin）的興起而愈加凸顯：數位孿生是物理資產的即時、模擬驅動的虛擬副本，需要在感測器資料抵達時即時更新~\cite{Karniadakis2021}。
+無論目標是噴射引擎的預測性維護、即時洪水預報，還是核融合反應爐的自主控制，其根本需求都是一致的：在互動速度下進行帶有量化不確定性的模擬。
+代理模型正是實現這一目標的關鍵技術。
+
+\subsection{應用領域}
+\label{sec:intro:applications}
+
+凡是昂貴的前向模擬構成更宏觀分析流程的計算內部迴圈之處，代理模型均有其用武之地。
+我們在縮小本綜述範疇之前，先介紹幾個重要的應用領域。
+
+\paragraph{計算流體力學。}
+氣動外形優化（aerodynamic shape optimization）、電子熱管理（thermal management of electronics），以及葉輪機械（turbomachinery）設計，都需要反覆求解 Navier--Stokes 方程或其雷諾平均（Reynolds-averaged）變體。
+在 CFD 資料上訓練的代理模型已被用於加速翼型優化~\cite{Li2021fno}、預測參數化幾何形狀上的阻力係數，以及實現資料中心的即時熱監測。
+
+\paragraph{結構力學。}
+用於應力（stress）、變形（deformation）及疲勞壽命（fatigue life）預測的有限元素分析（Finite Element Analysis, FEA），同樣計算代價高昂，尤其是涉及非線性材料行為或接觸力學時。
+基於克里金法（Kriging）的代理模型在結構可靠性分析~\cite{Forrester2008}中有悠久的歷史，而神經算子（neural operator）方法目前也開始取代有限元素求解器，應用於拓撲優化（topology optimization）的內部迴圈。
+
+\paragraph{天氣與氣候預測。}
+中期天氣預報（medium-range weather forecasting）已成為學習型代理模型的標誌性應用。
+GraphCast~\cite{Lam2023}、Pangu-Weather~\cite{Bi2023} 以及 GenCast~\cite{Price2024} 已展示出與業務數值天氣預報系統（operational numerical weather prediction systems）相當，甚至在某些指標上更優越的預報能力，且計算成本僅為其中一小部分。
+
+\paragraph{材料科學。}
+分子動力學（molecular dynamics）和密度泛函理論（density functional theory）計算，是發現新型合金、聚合物及電池材料的基礎。
+在從頭算（ab initio）資料上訓練的代理模型，可將高通量篩選（high-throughput screening）的速度提升數個數量級~\cite{Takamoto2023}。
+
+\paragraph{藥物發現與分子模擬。}
+蛋白質—配體結合親和力預測（protein--ligand binding affinity prediction）、構象取樣（conformational sampling），以及自由能微擾（free-energy perturbation）計算，都受益於取代或增強古典分子力學力場（molecular mechanics force fields）的學習型代理模型。
+
+\medskip
+\noindent
+儘管代理模型範式具有廣泛的適用性，本綜述主要聚焦於\emph{偏微分方程主導系統}（PDE-governed systems）的代理模型——即底層物理由偏微分方程描述於連續時空域上的問題。
+這一聚焦使我們能夠追溯一條連貫的知識脈絡：從古典響應曲面法（response surface methodology），經由物理知識神經網路（physics-informed neural networks）與神經算子，直至科學計算基礎模型（foundation models for scientific computing）的新興世代。
+
+\subsection{代理模型的演進}
+\label{sec:intro:evolution}
+
+代理模型的歷史可以劃分為四個相互交疊的時代，每個時代的特點是建模理念與能力上的質的飛躍。
+
+\paragraph{第一時代：古典統計方法（1951--2010 年代）。}
+故事始於 Box 與 Wilson 在 1951 年提出的響應曲面法（Response Surface Methodology, RSM）~\cite{Box1951}，該方法利用擬合於設計實驗的低階多項式（low-order polynomials）來近似製程輸出。
+Matheron 於 1963 年形式化的克里金理論~\cite{Matheron1963}，最初是為地統計插值（geostatistical interpolation）而開發，後由 Sacks~\etal~\cite{Sacks1989} 以計算機實驗設計與分析（Design and Analysis of Computer Experiments, DACE）之名引入計算機實驗領域。
+徑向基函數（Radial Basis Function, RBF）插值~\cite{Hardy1971}、支持向量回歸（Support Vector Regression）~\cite{Smola2004}，以及廣義多項式混沌展開（generalized Polynomial Chaos, gPC）~\cite{Xiu2002}，進一步豐富了工具箱。
+這些方法至今仍被廣泛使用，但它們共享一個根本性限制：它們將模擬器視為將有限維輸入向量映射至有限維輸出的黑盒，當輸入或輸出維度增大時，其擴展性很差。
+
+\paragraph{第二時代：物理知識神經網路（2017--2021 年）。}
+將已知物理定律直接嵌入神經網路訓練的洞見，催生了物理知識神經網路（Physics-Informed Neural Networks, PINNs）~\cite{Raissi2019}。
+通過在損失函數中懲罰偏微分方程殘差（PDE residuals），PINNs 能以極少的標記資料求解正問題（forward problems）和反問題（inverse problems）。
+後續工作通過自適應損失加權~\cite{Wang2020grad, McClenny2023}、域分解（domain decomposition）~\cite{Jagtap2020a}以及因果訓練（causal training）~\cite{Wang2022causal}解決了訓練病態問題。
+PINNs 代表了一次範式轉變——物理不再外在於模型，而是被編織進其優化目標之中——然而它們仍受限於偏微分方程的\emph{單一實例}（single instances）：每當邊界條件、幾何形狀或參數發生變化，都需要重新訓練。
+
+\paragraph{第三時代：神經算子（2019--2024 年）。}
+針對實例特定（instance-specific）代理模型的局限，研究者開發了\emph{神經算子}（neural operators）：學習無限維函數空間之間映射的架構。
+在 Chen 與 Chen~\cite{Chen1995} 證明算子的通用近似定理（universal approximation theorem for operators）的基礎上，DeepONet~\cite{Lu2021} 和傅里葉神經算子（Fourier Neural Operator, FNO）~\cite{Li2021fno} 證明了單一訓練模型可以在無需重新訓練的情況下，跨越整個偏微分方程族系——涵蓋不同初始條件、邊界條件或強迫項——進行推廣。
+基於圖~\cite{Pfaff2021, Li2023gino}、Transformer~\cite{Hao2023gnot, Li2023oformer, Hao2024}，以及幾何自適應~\cite{Li2023geofno, Raonic2024}的變體接踵而至，將神經算子擴展至不規則域、複雜幾何形狀與多尺度問題。
+
+\paragraph{第四時代：科學基礎模型（2023 年至今）。}
+最近一個時代將基礎模型（foundation model）範式——在多樣化資料上進行大規模預訓練，再進行任務特定的微調——應用於科學代理模型。
+DPOT~\cite{Hao2024}、Aurora~\cite{Bodnar2024}、PhysiX~\cite{Nguyen2025physix} 以及 Walrus~\cite{McCabe2025walrus} 等模型，在橫跨多個物理域、多種解析度與幾何形狀的異質偏微分方程資料集上進行預訓練。
+其願景是建立一個能以最少附加資料快速適應新物理系統的單一模型，正如大型語言模型（large language models）可以針對專業 NLP 任務進行微調一樣。
+
+\input{figures/timeline}
+
+\Cref{fig:timeline} 總結了這四個時代的關鍵里程碑。
+創新的步伐令人矚目：古典方法歷經約五十年方才成熟，而從 PINNs 到基礎模型的轉變，卻在不到七年內完成。
+
+\subsection{本綜述的貢獻}
+\label{sec:intro:contributions}
+
+本綜述做出以下貢獻：
+
+\begin{enumerate}[leftmargin=*, itemsep=2pt]
+  \item \textbf{完整的歷史脈絡。} 我們追溯了代理模型從 Box 與 Wilson 1951 年的響應曲面到 2025--2026 年基礎模型的演進歷程，提供了一個將古典統計、物理知識學習、算子學習與預訓練科學模型相互連繫的統一敘事。
+
+  \item \textbf{統一的四軸分類框架。} 我們提出一個沿四個正交軸對代理方法進行分類的分類框架：\emph{輸入表示}（純量參數 vs. 離散化場 vs. 連續座標）、\emph{架構}（多項式、高斯過程（Gaussian Process）、多層感知機（MLP）、卷積（convolutional）、譜域（spectral）、圖（graph）、Transformer）、\emph{物理整合程度}（無、軟約束（soft constraint）、硬約束（hard constraint）、混合）以及\emph{推廣範疇}（單實例、單族系、多族系、多物理）。
+
+  \item \textbf{全面的比較。} 我們提供詳細的比較表，涵蓋代表性基準測試上的精度、計算成本、資料效率及適用性，為從業者提供可操作的選擇指南。
+
+  \item \textbf{廣泛而聚焦的覆蓋範圍。} 本綜述涵蓋約 70 篇關鍵文獻，著重強調近期最先進成果，同時保持對基於偏微分方程的代理模型的連貫聚焦。
+\end{enumerate}
+
+\subsection{論文結構}
+\label{sec:intro:organization}
+
+本文其餘部分組織如下。
+\Cref{sec:classical} 回顧古典代理方法，包括響應曲面、克里金法、徑向基函數及多項式混沌展開。
+\Cref{sec:pinns} 介紹物理知識神經網路及其變體。
+\Cref{sec:neural-operators} 呈現在函數空間上學習解算子的神經算子架構。
+\Cref{sec:foundation-models} 綜述科學計算基礎模型的新興世代。
+\Cref{sec:taxonomy} 引入我們的統一分類框架，並提供全面的比較表及實用的選擇指南。
+最後，\Cref{sec:conclusion} 探討開放挑戰、未來方向及結論性意見。

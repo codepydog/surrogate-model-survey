@@ -1,0 +1,31 @@
+\documentclass[11pt, a4paper]{article}
+
+\input{preamble_zh}
+
+\title{代理模型綜述：從經典響應曲面到神經算子與基礎模型}
+\author{研究筆記 --- 草稿}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+代理模型——以低計算成本近似昂貴模擬的方法——已從 1950 年代的多項式響應曲面演進至能夠即時求解偏微分方程族的神經算子與基礎模型。本綜述追溯這一演進的完整軌跡，將方法組織為四個時代：經典統計代理模型（1951--2010s）、物理資訊神經網路（2017--2021）、神經算子（2019--2024）以及科學基礎模型（2023--2026）。我們提供一個沿四個軸向——輸入表示、架構、物理整合程度與泛化範圍——的統一分類法，並對精度、速度、資料效率及適用性進行全面比較。本綜述涵蓋約七十至八十篇關鍵文獻，旨在為實務工作者提供一張清晰的代理模型選型地圖。
+\end{abstract}
+
+\renewcommand{\contentsname}{目錄}
+\tableofcontents
+\newpage
+
+\include{chapters_zh/01-introduction}
+\include{chapters_zh/02-classical-methods}
+\include{chapters_zh/03-physics-informed}
+\include{chapters_zh/04-neural-operators}
+\include{chapters_zh/05-foundation-models}
+\include{chapters_zh/06-taxonomy-comparison}
+\include{chapters_zh/07-conclusion}
+
+\printbibliography[heading=bibintoc, title={參考文獻}]
+
+\end{document}
