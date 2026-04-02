@@ -1,11 +1,348 @@
 \section{Classical Surrogate Methods (1951--2010s)}
 \label{sec:classical}
 
-% TODO: Write classical methods
-% - Response Surface Methodology (Box & Wilson 1951)
-% - Kriging / Gaussian Process (Matheron 1963; Sacks et al. 1989)
-% - Radial Basis Functions (Hardy 1971)
-% - Support Vector Regression (Vapnik 1995)
-% - Multi-fidelity methods (Kennedy & O'Hagan 2000)
-% - Polynomial Chaos Expansion (Xiu & Karniadakis 2002)
-% - Shared limitations → transition to DL
+% -----------------------------------------------------------------------
+\subsection*{Motivation: The Cost of Fidelity}
+% -----------------------------------------------------------------------
+
+Modern engineering and science rely heavily on high-fidelity numerical simulations:
+finite element analysis (FEA) of structural mechanics, computational fluid dynamics
+(CFD) for aerodynamic design, reservoir simulators for subsurface flow, and climate
+models for Earth-system science.
+A single evaluation of such a simulator may require hours to days of wall-clock time
+on a parallel cluster.
+Tasks that require many evaluations---uncertainty quantification, global optimization,
+sensitivity analysis, or design space exploration---are therefore computationally
+prohibitive when the simulator itself is used directly.
+
+The solution, formalized under the banner of \emph{design of computer experiments}
+(DACE), is to replace the expensive black-box simulator with a \emph{surrogate
+model}: a cheap statistical or mathematical approximation trained on a limited
+budget of simulator runs \cite{Sacks1989}.
+Once built, a surrogate can be evaluated in milliseconds, enabling the thousands
+of queries that downstream analyses demand.
+This section traces the landmark classical approaches---from polynomial response
+surfaces to Gaussian process regression, radial basis functions, support vector
+regression, multi-fidelity methods, and polynomial chaos expansions---and identifies
+the shared limitations that would eventually motivate the deep-learning era.
+
+% -----------------------------------------------------------------------
+\subsection{Response Surface Methodology}
+\label{sec:rsm}
+% -----------------------------------------------------------------------
+
+\paragraph{Core idea.}
+Box and Wilson introduced \emph{response surface methodology} (RSM) in 1951 as a
+framework for empirically optimizing industrial processes \cite{Box1951}.
+The key insight was that a low-order polynomial fitted to a small experimental design
+could approximate the true response surface well enough to locate an optimum.
+The canonical second-order model in $d$ input variables $\mathbf{x} = (x_1, \ldots,
+x_d)^\top$ is:
+
+\begin{equation}
+  \hat{y}(\mathbf{x}) = \beta_0
+    + \sum_{i=1}^{d} \beta_i x_i
+    + \sum_{i=1}^{d} \beta_{ii} x_i^2
+    + \sum_{i<j} \beta_{ij} x_i x_j
+    + \varepsilon,
+  \label{eq:rsm}
+\end{equation}
+
+where the coefficients $\boldsymbol{\beta}$ are estimated by ordinary least squares
+from a structured design of experiments (DOE), and $\varepsilon$ is assumed to be
+i.i.d.\ Gaussian noise.
+
+\paragraph{Historical significance.}
+RSM became the standard tool in chemical engineering, process optimization, and
+industrial quality control throughout the 1950s--1980s.
+Central composite and Box--Behnken designs were developed specifically to support
+efficient coefficient estimation with minimal experimental runs.
+
+\paragraph{Limitation.}
+The model \eqref{eq:rsm} is globally quadratic.
+Even with interaction terms, it cannot represent multimodal, highly nonlinear, or
+strongly anisotropic responses that arise routinely in computational simulations.
+This limitation motivates the development of more flexible surrogates.
+
+% -----------------------------------------------------------------------
+\subsection{Kriging and Gaussian Process Regression}
+\label{sec:kriging}
+% -----------------------------------------------------------------------
+
+\paragraph{Core idea.}
+Geostatistics provided the foundational insight: spatially correlated observations
+can be predicted at unobserved locations through a linear predictor that accounts for
+the correlation structure.
+Matheron formalized this as \emph{kriging} in 1963 \cite{Matheron1963}.
+Sacks \etal brought the idea into the computer-experiments setting in the seminal
+1989 paper that introduced the DACE (Design and Analysis of Computer Experiments)
+framework \cite{Sacks1989}.
+Under this model, the simulator output $y(\mathbf{x})$ is treated as a realization
+of a Gaussian process (GP):
+\[
+  Y(\mathbf{x}) \sim \mathcal{GP}\!\left(\mu,\, k(\mathbf{x}, \mathbf{x}')\right),
+\]
+where $\mu$ is a constant mean and $k$ is a stationary covariance kernel
+(\eg the squared-exponential or Mat\'ern family).
+Given training observations $\mathbf{y} = (y(\mathbf{x}_1), \ldots,
+y(\mathbf{x}_N))^\top$ assembled into a correlation matrix $\mathbf{R}$ and
+correlation vector $\mathbf{r}(\mathbf{x})$, the \emph{Best Linear Unbiased
+Predictor} (BLUP) is:
+
+\begin{equation}
+  \hat{y}(\mathbf{x}) = \hat{\mu}
+    + \mathbf{r}(\mathbf{x})^\top \mathbf{R}^{-1}
+      \!\left(\mathbf{y} - \mathbf{1}\hat{\mu}\right),
+  \label{eq:kriging}
+\end{equation}
+
+where $\hat{\mu} = (\mathbf{1}^\top \mathbf{R}^{-1} \mathbf{1})^{-1}
+\mathbf{1}^\top \mathbf{R}^{-1} \mathbf{y}$ is the GLS estimate of the mean.
+Crucially, the GP framework also yields a closed-form \emph{prediction variance}:
+
+\begin{equation}
+  s^2(\mathbf{x}) = \sigma^2
+    \!\left[1 - \mathbf{r}(\mathbf{x})^\top \mathbf{R}^{-1} \mathbf{r}(\mathbf{x})
+    + \frac{\left(1 - \mathbf{1}^\top \mathbf{R}^{-1}
+      \mathbf{r}(\mathbf{x})\right)^2}
+      {\mathbf{1}^\top \mathbf{R}^{-1} \mathbf{1}}\right],
+  \label{eq:kriging_var}
+\end{equation}
+
+which equals zero at training points (exact interpolation) and grows as the
+prediction location moves away from the data.
+
+\paragraph{Historical significance.}
+Kriging rapidly became the dominant surrogate in computational engineering.
+It underpins \emph{Efficient Global Optimization} (EGO) via the expected improvement
+acquisition function, Bayesian optimization, and numerous aerospace and automotive
+design workflows.
+The prediction variance \eqref{eq:kriging_var} provides built-in uncertainty
+quantification (UQ), a feature absent from all preceding methods.
+
+\paragraph{Limitation.}
+Fitting a GP requires solving a linear system with the $N \times N$ matrix
+$\mathbf{R}$, which incurs $\mathcal{O}(N^3)$ cost and $\mathcal{O}(N^2)$ memory.
+This cubic scaling limits standard GP surrogates to budgets of a few thousand
+training points.
+Hyperparameter estimation via maximum likelihood exacerbates the cost.
+Furthermore, standard stationary kernels are poorly suited to high-dimensional
+input spaces, where the curse of dimensionality renders the correlation structure
+nearly isotropic.
+
+% -----------------------------------------------------------------------
+\subsection{Radial Basis Functions}
+\label{sec:rbf}
+% -----------------------------------------------------------------------
+
+\paragraph{Core idea.}
+Hardy introduced \emph{multiquadric interpolation} in 1971 as a mesh-free method
+for reconstructing topographic surfaces from scattered point data \cite{Hardy1971}.
+The interpolant takes the form of a linear combination of radially symmetric
+basis functions:
+
+\begin{equation}
+  s(\mathbf{x}) = \sum_{i=1}^{N} \lambda_i \,
+    \varphi\!\left(\|\mathbf{x} - \mathbf{x}_i\|\right),
+  \label{eq:rbf}
+\end{equation}
+
+where $\varphi$ is the chosen basis function and $\lambda_i$ are weights determined
+by enforcing interpolation at the $N$ training sites.
+Common choices of $\varphi$ include the Gaussian $\varphi(r) = e^{-(\varepsilon r)^2}$,
+the multiquadric $\varphi(r) = \sqrt{1 + (\varepsilon r)^2}$, and the thin-plate
+spline $\varphi(r) = r^2 \ln r$.
+Solving for the weights $\boldsymbol{\lambda}$ requires inverting an $N \times N$
+interpolation matrix, analogous in cost to kriging.
+
+\paragraph{Historical significance.}
+RBF surrogates gained wide use in structural and aerodynamic shape optimization
+during the 1990s--2000s because of their mesh-free nature and straightforward
+implementation.
+Unlike RSM, RBFs are not restricted to polynomial functional forms and can
+represent complex nonlinear responses.
+
+\paragraph{Limitation.}
+RBF interpolation provides no probabilistic interpretation and therefore no
+built-in uncertainty quantification.
+Performance is sensitive to the choice of $\varphi$ and the shape parameter
+$\varepsilon$, both of which are typically tuned by cross-validation.
+Like kriging, the dense linear system scales as $\mathcal{O}(N^3)$.
+
+% -----------------------------------------------------------------------
+\subsection{Support Vector Regression}
+\label{sec:svr}
+% -----------------------------------------------------------------------
+
+\paragraph{Core idea.}
+Vapnik's statistical learning theory provided an alternative perspective on
+nonlinear function approximation via structural risk minimization.
+\emph{Support vector regression} (SVR), whose foundations were laid by Vapnik in
+the mid-1990s and made widely accessible through the tutorial of Smola and
+Sch\"olkopf \cite{Smola2004}, fits a function $f(\mathbf{x}) = \mathbf{w}^\top
+\phi(\mathbf{x}) + b$ by solving a convex quadratic program that imposes an
+$\varepsilon$-insensitive loss:
+
+\begin{equation}
+  \min_{\mathbf{w},\, b,\, \boldsymbol{\xi},\, \boldsymbol{\xi}^*}
+    \frac{1}{2}\|\mathbf{w}\|^2 + C \sum_{i=1}^{N}(\xi_i + \xi_i^*)
+  \quad \text{s.t.} \quad
+  \begin{cases}
+    y_i - f(\mathbf{x}_i) \le \varepsilon + \xi_i,\\
+    f(\mathbf{x}_i) - y_i \le \varepsilon + \xi_i^*,\\
+    \xi_i,\, \xi_i^* \ge 0.
+  \end{cases}
+  \label{eq:svr}
+\end{equation}
+
+The dual solution involves inner products $\langle\phi(\mathbf{x}),
+\phi(\mathbf{x}')\rangle$ only, which are replaced by a kernel function
+$k(\mathbf{x}, \mathbf{x}')$ (the \emph{kernel trick}), enabling nonlinear
+regression in a high-dimensional feature space without ever computing $\phi$
+explicitly.
+
+\paragraph{Historical significance.}
+SVR brought formal generalization bounds to surrogate modeling and demonstrated
+competitive accuracy on engineering benchmark problems throughout the 2000s.
+The sparsity of the support vector solution reduces prediction cost compared to
+full kriging or RBF interpolants.
+
+\paragraph{Limitation.}
+The accuracy of SVR depends critically on the choice of kernel and its
+hyperparameters, as well as the regularization constant $C$ and tube width
+$\varepsilon$---all requiring careful cross-validation.
+The quadratic program scales quadratically with $N$ in both time and memory,
+limiting applicability to moderate-sized datasets.
+Unlike GP regression, SVR yields no natural uncertainty estimate.
+
+% -----------------------------------------------------------------------
+\subsection{Multi-Fidelity Surrogate Methods}
+\label{sec:multifidelity}
+% -----------------------------------------------------------------------
+
+\paragraph{Core idea.}
+In many engineering workflows, a hierarchy of models with different fidelity levels
+is available: a coarse-mesh CFD run might take seconds, while a fine-mesh run takes
+hours.
+Kennedy and O'Hagan formalized a Bayesian approach to combining such information
+sources in their 2000 paper \cite{Kennedy2000}.
+Their \emph{autoregressive} model relates consecutive fidelity levels $f_\ell$ and
+$f_{\ell-1}$ via:
+
+\begin{equation}
+  f_\ell(\mathbf{x}) = \rho_\ell \, f_{\ell-1}(\mathbf{x}) + \delta_\ell(\mathbf{x}),
+  \label{eq:mf}
+\end{equation}
+
+where $\rho_\ell$ is a scalar scaling factor and $\delta_\ell$ is an independent
+GP \emph{discrepancy} function that captures the systematic difference between
+fidelity levels.
+Both $\rho_\ell$ and the discrepancy GP are estimated jointly from all available
+data.
+
+\paragraph{Historical significance.}
+Multi-fidelity surrogates transformed the practical economics of surrogate-assisted
+design: large numbers of cheap low-fidelity evaluations inform the broad shape of
+the response, while a small number of expensive high-fidelity runs correct the
+discrepancy.
+The framework proved particularly impactful in aerospace design optimization,
+where wind-tunnel, RANS, and LES models naturally form a fidelity hierarchy.
+
+\paragraph{Limitation.}
+The autoregressive model \eqref{eq:mf} assumes that the relationship between
+fidelity levels is globally linear in $\rho$, an assumption that can fail when the
+low-fidelity model is structurally inconsistent with the high-fidelity model
+(\eg different physics or meshing).
+The GP components inherit the $\mathcal{O}(N^3)$ cost and high-dimensionality
+limitations of standard Kriging.
+
+% -----------------------------------------------------------------------
+\subsection{Polynomial Chaos Expansion}
+\label{sec:pce}
+% -----------------------------------------------------------------------
+
+\paragraph{Core idea.}
+When the goal is uncertainty propagation rather than design optimization, a
+surrogate that encodes the global functional dependence on uncertain input
+parameters $\boldsymbol{\xi}$ is needed.
+Building on Wiener's original homogeneous chaos for Gaussian inputs, Xiu and
+Karniadakis introduced the \emph{generalized Polynomial Chaos} (gPC) framework in
+2002 \cite{Xiu2002}, which accommodates a wide class of input distributions by
+matching the polynomial family to the distribution via the Wiener--Askey scheme.
+The surrogate is a spectral expansion:
+
+\begin{equation}
+  u(\mathbf{x};\, \boldsymbol{\xi})
+    = \sum_{|\boldsymbol{\alpha}| = 0}^{p}
+      a_{\boldsymbol{\alpha}}(\mathbf{x})\,
+      \Psi_{\boldsymbol{\alpha}}(\boldsymbol{\xi}),
+  \label{eq:pce}
+\end{equation}
+
+where $\Psi_{\boldsymbol{\alpha}}$ are multivariate orthogonal polynomials (Hermite
+for Gaussian, Legendre for uniform, \etc), $\boldsymbol{\alpha}$ is a multi-index
+of polynomial degrees, and the coefficients $a_{\boldsymbol{\alpha}}$ are computed
+either by Galerkin projection or non-intrusive regression on simulator evaluations.
+
+\paragraph{Historical significance.}
+gPC provided a rigorous spectral alternative to Monte Carlo sampling for forward UQ
+in computational mechanics, heat transfer, and fluid dynamics.
+Because the expansion coefficients encode the full statistical structure of the
+output, moments, sensitivity indices (Sobol'), and probability distributions follow
+analytically from \eqref{eq:pce} without additional samples.
+
+\paragraph{Limitation.}
+The number of basis terms in \eqref{eq:pce} grows as $\binom{d + p}{p}$, which
+becomes intractable for high stochastic dimension $d$ and polynomial order $p$---a
+manifestation of the curse of dimensionality.
+Sparse PCE techniques (LARS-Lasso) partially alleviate this, but the fundamental
+scaling challenge remains.
+
+% -----------------------------------------------------------------------
+\subsection{Shared Limitations and the Path Forward}
+\label{sec:classical_limits}
+% -----------------------------------------------------------------------
+
+Forrester \etal\ provided a unified treatment of classical surrogates in their 2008
+textbook \cite{Forrester2008}, which remains an authoritative reference for
+practitioners.
+Despite their diversity, the methods surveyed in this chapter share a set of
+structural limitations that became increasingly apparent as simulation problems grew
+in scale and complexity:
+
+\begin{enumerate}[leftmargin=1.5em]
+  \item \textbf{Curse of dimensionality.}
+        All classical methods degrade rapidly as the number of input dimensions
+        grows, whether through the quadratic scaling of the system matrix ($N^3$)
+        or the combinatorial explosion of basis terms.
+        Practical engineering problems routinely involve tens to hundreds of
+        design variables.
+
+  \item \textbf{No physics awareness.}
+        Classical surrogates treat the simulator as a pure black box.
+        They cannot enforce conservation laws, symmetry constraints, or known
+        governing equations, leading to predictions that may be physically
+        inconsistent outside the training distribution.
+
+  \item \textbf{Input-space dependence.}
+        The surrogate maps a fixed-length parameter vector to a scalar or
+        low-dimensional output.
+        Spatially distributed outputs (full velocity or stress fields) require
+        either a separate surrogate per output location or a dimensionality
+        reduction step, both of which introduce additional approximation error.
+
+  \item \textbf{No cross-geometry generalization.}
+        A surrogate trained for one computational mesh or domain geometry must
+        be entirely retrained for a new geometry, precluding the kind of
+        amortized learning over families of problems that characterizes the
+        deep-learning approaches discussed in subsequent chapters.
+\end{enumerate}
+
+The convergence of deep learning, automatic differentiation frameworks, and
+large-scale GPU computing in the 2017--2019 period opened qualitatively new
+possibilities for surrogate modeling.
+Crucially, neural networks can embed physical knowledge through loss terms or
+architectural inductive biases, and their parameter sharing enables generalization
+across geometries and PDE families.
+Chapter~\ref{sec:pinns} examines the first wave of this integration: physics-informed
+neural networks.
