@@ -1,4 +1,192 @@
 \section{深度學習進入物理模擬}
 \label{sec:dl-enters}
 
-% 待撰寫
+上一章我們看到傳統降階模型在維度與非線性兩堵牆前止步不前。
+幾乎在同一時期，深度學習正以驚人的速度席捲電腦視覺與自然語言處理領域。
+一個自然的問題隨之浮現：\emph{能不能把影像識別的成功經驗直接搬到流場預測上？}
+本章沿著「問題 $\to$ 解法 $\to$ 新問題」的螺旋，追蹤深度學習如何一步步學會取代 CFD 求解器——從最初的 CNN 嘗試，到 U-Net 架構的確立，再到輸入表示與物理約束的精心設計。
+同時，我們以 PhysicsNeMo 資料中心熱模擬為貫穿案例，展示每一項技術選擇在工業實踐中的具體落地。
+
+% ------------------------------------------------------------------
+\subsection{當 CNN 遇見流場}
+\label{sec:cnn-meets-flow}
+% ------------------------------------------------------------------
+
+2016 年，Guo \etal\cite{Guo2016} 完成了一項概念上極為簡單卻影響深遠的實驗：
+用一個卷積神經網路（Convolutional Neural Network, CNN）直接預測二維物體周圍的穩態流場。
+其核心洞見是：一個穩態的二維速度場與壓力場，本質上就是一張多通道的空間影像——而影像正是 CNN 最擅長處理的資料格式。
+網路輸入是描述幾何形狀的二維柵格，輸出則是對應的速度分量 $(u_x, u_y)$ 與壓力 $p$，形成一個端到端的「幾何 $\to$ 物理場」映射。
+
+這個框架迅速引發後續工作。Tompson \etal\cite{Tompson2017} 在 2017 年將 CNN 用於加速 Euler 流體模擬中的壓力求解步驟，證明了神經網路不僅能做事後預測，還能嵌入傳統求解器的迭代迴圈中。
+Bhatnagar \etal\cite{Bhatnagar2019} 則進一步將 CNN 應用於氣動力流場預測，處理更複雜的翼型幾何與更高雷諾數的流況。
+
+然而，隨著應用場景的複雜度提高，vanilla CNN 的根本侷限迅速暴露出來：\textbf{缺乏多尺度能力}。
+一個典型的 CFD 流場同時包含大尺度的環流結構（迴流區、主流方向）和小尺度的局部特徵（壁面邊界層、射流剪切層）。
+CNN 的感受野（receptive field）由卷積核大小與網路深度決定——要捕捉全局結構需要很大的感受野，但這會模糊掉局部細節；反之，小卷積核保留了高頻細節，卻看不見全局格局。
+這個「見樹不見林」與「見林不見樹」的兩難，成為推動下一代架構發展的核心動力。
+
+% ------------------------------------------------------------------
+\subsection{U-Net：場到場映射的完美結構}
+\label{sec:unet}
+% ------------------------------------------------------------------
+
+解決多尺度困境的答案，來自一個看似毫不相關的領域：生物醫學影像分割。
+Ronneberger \etal\cite{Ronneberger2015} 在 2015 年提出的 U-Net 架構，原本是為了在細胞顯微影像中精確標註每個像素的類別。
+然而，這個架構的設計哲學與 CFD 代理模型的需求出奇地吻合。
+
+U-Net 的結構可以分解為三個關鍵組件：
+
+\begin{itemize}[nosep]
+  \item \textbf{編碼器（Encoder / Downsampling path）：}透過逐層下採樣壓縮空間資訊，讓高層特徵圖擁有覆蓋全域的感受野。在流場語境中，這對應於捕捉大尺度環流、主流方向等全局結構。
+  \item \textbf{解碼器（Decoder / Upsampling path）：}透過逐層上採樣恢復空間解析度，從粗糙的全局特徵重建出精細的局部細節。在流場中，這對應於還原壁面邊界層、溫度梯度等銳利的局部特徵。
+  \item \textbf{跳躍連接（Skip connections）：}將編碼器各層的高頻特徵直接「跳過」瓶頸層，傳送給解碼器對應層。這正是 U-Net 的靈魂所在——純粹的編碼器-解碼器結構在下採樣過程中不可避免地丟失高頻細節，導致輸出模糊；跳躍連接直接補回這些細節，確保銳利梯度不被抹平。
+\end{itemize}
+
+這三個組件的組合，恰好滿足 CFD 代理模型的核心需求：將一個幾何場映射到物理場，同時保留全局模式（global patterns）與局部銳利梯度（local sharp gradients）。
+用一個公式概括 U-Net 的場到場映射：
+\begin{equation}
+  \hat{\mathbf{y}} = \mathcal{D}\!\bigl(\mathcal{E}(\mathbf{x}),\; \{\mathbf{s}_\ell\}_{\ell=1}^{L}\bigr),
+  \label{eq:unet-mapping}
+\end{equation}
+其中 $\mathbf{x}$ 是輸入幾何場，$\mathcal{E}$ 是編碼器，$\{\mathbf{s}_\ell\}$ 是各層跳躍連接傳遞的特徵，$\mathcal{D}$ 是解碼器，$\hat{\mathbf{y}}$ 是預測的物理場。
+
+架構的延伸同樣迅速。\c{C}i\c{c}ek \etal\cite{Cicek2016} 在 2016 年將 U-Net 推廣到三維（3D U-Net），使其能處理體積資料。
+Ribeiro \etal\cite{Ribeiro2020} 的 DeepCFD 系統性地將 U-Net 應用於穩態 CFD 問題，建立了完整的「幾何 $\to$ 流場」工作流程。
+Thuerey \etal\cite{Thuerey2020} 則提供了一份深入的教學論文，展示如何以深度學習預測 RANS（Reynolds-Averaged Navier--Stokes）模擬結果，為後續實踐者提供了重要的參考範本。
+
+至此，U-Net 確立了其在 CFD 代理模型中的主流地位。但「場到場映射」的成功只是起點——接下來的問題是：如何有效地表示輸入幾何？又如何在訓練資料不足時引入物理先驗？
+
+\begin{practitioner}
+PhysicsNeMo 資料中心範例選擇 3D U-Net 作為核心架構來預測熱通道（hot aisle）的溫度、速度與壓力場。這個選擇有明確的工程理由：
+
+\begin{itemize}[nosep]
+  \item 資料中心熱通道是規則的矩形幾何，其 hex-dominant mesh 天然映射到 3D 體素網格，使得 3D 卷積操作極為高效——不需要複雜的圖結構或不規則取樣。
+  \item U-Net 的 encoder-decoder 結構完美匹配「幾何場 $\to$ 物理場」的映射需求：encoder 壓縮空間以捕捉機房級的整體氣流模式，decoder 恢復解析度以還原機櫃附近的局部熱點。
+  \item Skip connection 確保壁面附近的銳利溫度梯度不會在下採樣過程中被模糊掉——這對預測機櫃排氣的熱點溫度至關重要。
+\end{itemize}
+\end{practitioner}
+
+% ------------------------------------------------------------------
+\subsection{輸入表示的設計空間}
+\label{sec:input-repr}
+% ------------------------------------------------------------------
+
+確立了網路架構之後，下一個關鍵問題是：\emph{如何將幾何資訊編碼成神經網路能消化的張量？}
+這個看似純工程的問題，實際上深刻影響模型的學習效率與泛化能力。文獻中存在幾種主要策略：
+
+\begin{itemize}[nosep]
+  \item \textbf{直接座標（Direct coordinates）：}將 $(x, y, z)$ 座標作為輸入通道。簡單直觀，但缺乏幾何形狀的結構資訊。
+  \item \textbf{二值遮罩（Binary mask）：}以 $1$ 表示流體區域、$0$ 表示固體區域。能編碼幾何形狀，但不包含距離資訊——網路必須自行「推斷」一個體素離壁面有多遠。
+  \item \textbf{符號距離場（Signed Distance Field, SDF）：}每個體素的值為到最近壁面的有號距離——流體區域為正、固體區域為負。SDF 以單一純量場同時編碼了幾何形狀、壁面鄰近度與拓撲結構，是一種優雅而資訊密集的表示法。
+  \item \textbf{網格/圖表示（Mesh / Graph representation）：}以節點與邊描述幾何，靈活性最高但與 CNN 的規則柵格不相容，需要圖神經網路（GNN）等不同架構（見第~\ref{sec:beyond-grids}~章）。
+\end{itemize}
+
+對於基於體素的方法，SDF 已成為主流選擇，原因有三。
+第一，一個 SDF 即可編碼任意複雜的幾何——不需要為每種幾何類型設計不同的輸入格式。
+第二，SDF 是平滑的連續函數，比銳利的二值遮罩更容易讓神經網路學習。
+第三，壁面距離與物理現象直接相關：邊界層厚度、壁面熱傳係數等關鍵量都與 wall distance 密切耦合，SDF 等於把物理先驗直接「餵」給了網路。
+
+然而，僅有幾何表示還不夠。純粹的 CNN 具有\textbf{平移等變性}（translation equivariance）——同樣的局部模式無論出現在入口端還是出口端，CNN 都會給出相同的回應。
+但物理流場明顯不是平移不變的：入口處是均勻來流，出口處則可能出現迴流區。
+為了打破這個對稱性，可以在輸入中加入\textbf{位置嵌入}（positional embedding），即以正弦與餘弦函數對空間座標進行高頻編碼：
+\begin{equation}
+  \text{PE}(x) = \bigl[\,x,\;\sin(\omega x),\;\cos(\omega x)\,\bigr],
+  \label{eq:pos-embed}
+\end{equation}
+其中頻率 $\omega$ 的選擇取決於幾何的特徵尺度。
+這個做法在概念上類似於 Transformer 架構中的位置編碼（positional encoding），目的都是讓網路「知道自己在哪裡」。
+
+\begin{practitioner}
+PhysicsNeMo 資料中心的輸入設計是一個精心工程化的 10 通道張量，充分體現了上述設計原則：
+
+\begin{itemize}[nosep]
+  \item \textbf{通道 0：wallDistance（SDF）}——唯一的幾何編碼。不同機櫃數量、通道尺寸全部隱含在這個距離場裡。
+  \item \textbf{通道 1--3：}$x$ 座標 + $\sin(x \cdot 72\pi/2)$ + $\cos(x \cdot 72\pi/2)$——高頻嵌入匹配 960 格點中的機櫃週期性。
+  \item \textbf{通道 4--6：}$y$ 座標 + $\sin(y \cdot 8\pi/2)$ + $\cos(y \cdot 8\pi/2)$——中頻嵌入。
+  \item \textbf{通道 7--9：}$z$ 座標 + $\sin(z \cdot 8\pi/2)$ + $\cos(z \cdot 8\pi/2)$——中頻嵌入。
+\end{itemize}
+
+整體輸入張量形狀為 \texttt{(batch, 10, 960, 96, 80)}，即標準的 3D 卷積格式 $(N, C, D, H, W)$。
+輸出為 5 通道：$u_x, u_y, u_z$（速度）、$T$（溫度）、$p$（壓力），形狀 \texttt{(batch, 5, 960, 96, 80)}。
+
+值得注意的是，75.5\% 的體素屬於流體區域，24.5\% 為固體或填充（padding）。損失函數只在 mask${}=1$（流體）的區域計算，固體區域的預測不參與梯度更新。所有物理量在訓練前經過正規化：$x_{\text{norm}} = (x - \mu) / \sigma$。
+\end{practitioner}
+
+% ------------------------------------------------------------------
+\subsection{Physics-Informed Training：用物理定律補充資料}
+\label{sec:physics-informed}
+% ------------------------------------------------------------------
+
+前面三節描述的方法都是\textbf{純資料驅動}的：網路完全從 CFD 模擬資料中學習，對流體力學的支配方程一無所知。
+當訓練資料充足時，這個策略行之有效。但 CFD 模擬本身就很昂貴——每筆高品質的三維 RANS 模擬可能需要數小時到數天。
+如果只有少量訓練樣本，網路就容易過擬合（overfit），且預測結果可能違反基本的物理守恆律（如質量守恆、動量守恆）。
+
+Raissi \etal\cite{Raissi2019} 在 2019 年提出了 Physics-Informed Neural Networks（PINNs）的框架，核心思想極為優雅：將偏微分方程（PDE）的殘差作為額外的損失項。
+對於不可壓縮 Navier--Stokes 方程，連續方程殘差為：
+\begin{equation}
+  \mathcal{R}_{\text{cont}} = \frac{\partial u_x}{\partial x} + \frac{\partial u_y}{\partial y} + \frac{\partial u_z}{\partial z},
+  \label{eq:continuity}
+\end{equation}
+而動量方程的殘差則包含對流項、壓力梯度與黏性擴散項。
+總損失函數結合資料項與物理項：
+\begin{equation}
+  \mathcal{L} = \underbrace{\mathcal{L}_{\text{data}}}_{\text{MSE with CFD}} + \lambda \underbrace{\mathcal{L}_{\text{PDE}}}_{\text{NS residuals}},
+  \label{eq:pinn-loss}
+\end{equation}
+其中 $\lambda$ 是平衡兩項的權重。
+
+Karniadakis \etal\cite{Karniadakis2021} 隨後提供了一份全面的綜述，將物理約束機器學習的各種變體統一在一個框架下。
+Geneva \& Zabaras\cite{Geneva2020} 提出了物理約束自迴歸網路（physics-constrained auto-regressive networks），將物理守恆律嵌入時序展開的預測中。
+Um \etal\cite{Um2020} 則走了一條不同的路：Solver-in-the-Loop 方法直接使用可微分求解器（differentiable solver）作為損失函數的一部分，讓網路在訓練過程中與傳統求解器互動。
+
+那麼，物理約束是否總是更好？答案取決於資料量與問題特性：
+
+\begin{itemize}[nosep]
+  \item \textbf{當物理約束有幫助時：}訓練資料稀缺、需要嚴格滿足守恆律、或在訓練分佈外推時需要物理合理性。
+  \item \textbf{當物理約束反而有害時：}資料充足時，PDE 殘差的計算增加訓練成本，且物理項與資料項可能產生梯度衝突，反而拖慢收斂。
+  \item \textbf{資料-物理權衡（data-physics tradeoff）：}當 CFD 資料足夠豐富且解析度夠高，純資料驅動方法往往能達到甚至超越 physics-informed 方法的精度——因為此時 PDE 殘差提供的「資訊」已經隱含在資料中了。
+\end{itemize}
+
+\begin{practitioner}
+PhysicsNeMo 資料中心範例提供了兩種訓練模式，讓使用者直接感受資料-物理的權衡：
+
+\begin{itemize}[nosep]
+  \item \textbf{純資料驅動}（\texttt{train.py}）：使用 768 個 OpenFOAM 模擬，以標準 MSE 作為損失函數。
+  \item \textbf{物理約束}（\texttt{train\_physics\_informed.py}）：只需 64 個模擬（減少 12 倍！），在損失中加入 Navier--Stokes 殘差（連續方程 + 動量方程）。
+\end{itemize}
+
+物理約束的代價是：每個 training step 需要額外計算偏微分（透過自動微分），訓練速度更慢。
+但總成本更低——省下的 OpenFOAM 模擬時間遠超多出的 GPU 訓練時間。
+
+\medskip
+\noindent\textbf{實務建議：}如果你的 CFD 模擬特別昂貴（每筆需要數小時），physics-informed 是降低資料需求的最佳策略。反之，如果模擬成本低且容易大量生產，純資料驅動的簡潔性往往更具優勢。
+\end{practitioner}
+
+% ------------------------------------------------------------------
+\subsection{U-Net 的局限：通往下一章的橋樑}
+\label{sec:unet-limits}
+% ------------------------------------------------------------------
+
+U-Net 搭配 SDF 輸入與物理約束訓練，已經構成了一套完整且實用的 CFD 代理模型工具鏈。
+但在實際部署中，幾個根本性的限制逐漸浮現：
+
+\begin{enumerate}[nosep]
+  \item \textbf{體素化的代價：}所有幾何必須離散化到規則的體素網格上。對於不規則幾何（如複雜的葉輪流道、彎曲的血管），大量體素落在固體區域，既浪費記憶體又浪費計算。
+  \item \textbf{解析度鎖定：}訓練時固定的網格解析度無法在推論時改變——若需要更精細的預測，必須以更高解析度重新訓練整個模型，無法做到零樣本超解析（zero-shot super-resolution）。
+  \item \textbf{泛化邊界：}每個新的幾何族群（geometry family）基本上需要從頭訓練。在翼型上訓練的模型無法直接預測汽車外流場，甚至同一類翼型的大幅度外形變化也可能超出模型的泛化能力。
+\end{enumerate}
+
+這些限制並非 U-Net 本身的缺陷——它們是\emph{任何基於規則柵格的卷積方法}共有的結構性瓶頸。
+要突破這些瓶頸，需要從根本上重新思考「算子」的表示方式：能否學習一個不依賴固定網格的映射？能否在連續函數空間而非離散像素空間中操作？
+這些問題的答案——神經算子（Neural Operator）、圖神經網路（GNN）、與 Transformer——構成了下一章的主題。
+
+\begin{practitioner}
+回到資料中心案例，我們可以清楚看到這些限制的具體表現：
+
+\begin{itemize}[nosep]
+  \item 24.5\% 的體素被 padding 或 mask 佔據，是純粹的計算浪費。對於規則的矩形熱通道，這個比例尚可接受。
+  \item 但如果機房不是標準矩形——例如 L 形機房、圓形 pod——padding 比例將急劇上升，U-Net 的效率嚴重下降。
+  \item FNO（Fourier Neural Operator）的核心優勢（resolution invariance、頻域全局感知）對標準矩形熱通道並非關鍵需求，因此 PhysicsNeMo 團隊在此案例中合理地選擇了 U-Net。
+  \item 然而，面對更複雜的幾何場景，第~\ref{sec:beyond-grids}~章介紹的方法將成為必要的選擇。
+\end{itemize}
+\end{practitioner}
