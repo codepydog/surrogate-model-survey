@@ -1,7 +1,249 @@
 \section{Taxonomy and Comparison}
 \label{sec:taxonomy}
 
-% TODO: Write taxonomy chapter
-% - 4-axis classification table
-% - Master comparison table
-% - Selection guide
+The preceding chapters traced surrogate modeling from classical response surfaces (\cref{sec:classical}) through physics-informed neural networks (\cref{sec:pinns}), neural operators (\cref{sec:neural-operators}), and foundation models (\cref{sec:foundation-models}).
+This chapter synthesizes that narrative into a unified taxonomy, a master comparison table, and a practical selection guide.
+
+%% ===================================================================
+\subsection{A Unified Taxonomy}
+\label{sec:taxonomy-axes}
+
+We classify surrogate methods along four orthogonal axes: \emph{input representation}, \emph{architecture}, \emph{physics integration}, and \emph{generalization scope}.
+\Cref{tab:taxonomy} places representative methods on all four axes.
+
+\begin{table}[!ht]
+\centering
+\caption{Unified four-axis taxonomy of surrogate modeling methods.
+Each method is assigned one primary category per axis;
+secondary capabilities are noted in parentheses.}
+\label{tab:taxonomy}
+\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{@{}l c c c c@{}}
+\toprule
+\textbf{Method} &
+\textbf{Input Repr.} &
+\textbf{Architecture} &
+\textbf{Physics Integ.} &
+\textbf{Generalization} \\
+\midrule
+\multicolumn{5}{@{}l}{\textit{Classical surrogates (\cref{sec:classical})}} \\
+Kriging / GP        & Pointwise   & Statistical   & None        & Single instance \\
+RBF interpolation   & Pointwise   & Statistical   & None        & Single instance \\
+SVR                 & Pointwise   & Statistical   & None        & Single instance \\
+PCE                 & Pointwise   & Statistical   & None        & Parametric \\
+\midrule
+\multicolumn{5}{@{}l}{\textit{Physics-informed methods (\cref{sec:pinns})}} \\
+Vanilla PINN        & Pointwise   & MLP           & Soft (loss) & Single instance \\
+Causal PINN         & Pointwise   & MLP           & Soft (loss) & Single instance \\
+PI-DeepONet         & Func.\ samples & MLP (branch--trunk) & Soft (loss) & Parametric \\
+\midrule
+\multicolumn{5}{@{}l}{\textit{Neural operators (\cref{sec:neural-operators})}} \\
+DeepONet            & Func.\ samples & MLP (branch--trunk) & None  & Parametric \\
+FNO                 & Regular grid    & Fourier/Spectral    & None  & Parametric \\
+U-FNO              & Regular grid    & Hybrid (Fourier+U-Net) & None & Parametric \\
+SFNO               & Regular grid (spherical) & Fourier/Spectral & None & Parametric \\
+MeshGraphNet       & Unstructured mesh & GNN/Message Passing & None & Parametric \\
+GraphCast          & Unstructured mesh & GNN/Message Passing & None & Parametric \\
+GNS                & Point cloud     & GNN/Message Passing   & None & Parametric \\
+GINO               & Point cloud + SDF & GNN + Fourier       & None & Parametric \\
+GNOT               & Unstructured mesh & Transformer          & None & Parametric \\
+Transolver         & Point cloud     & Transformer/Attention  & None & Multi-PDE \\
+\midrule
+\multicolumn{5}{@{}l}{\textit{Foundation models (\cref{sec:foundation-models})}} \\
+DPOT               & Regular grid    & Transformer   & None        & Multi-PDE \\
+Poseidon           & Regular grid    & Transformer   & None        & Multi-PDE \\
+GenCast            & Regular grid (spherical) & Diffusion & Hybrid & Parametric \\
+NeuralGCM          & Regular grid (spherical) & Hybrid (GNN+Physics) & Hard & Parametric \\
+Aurora             & Regular grid (spherical) & Transformer & Hybrid & Foundation \\
+DiffusionPDE       & Regular grid    & Diffusion     & Soft (loss) & Multi-PDE \\
+PhysiX             & Geom.\ encoding & Transformer   & Hybrid      & Foundation \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Axis 1 --- Input Representation.}
+Classical and PINN-based methods operate on \emph{pointwise coordinates}, making them agnostic to mesh topology but limiting spatial context.
+FNO and its variants require \emph{regular grids}, enabling efficient spectral convolutions.
+GNN-based approaches (MeshGraphNet, GraphCast, GNS) accept \emph{unstructured meshes or graphs}, handling complex domains at the cost of graph construction.
+Methods such as GINO and DoMINO ingest \emph{point clouds} or \emph{signed-distance-field (SDF) encodings}, supporting arbitrary 3-D geometries without explicit meshing.
+DeepONet's branch network consumes \emph{function samples} at sensor locations, enabling operator learning from sparse observations.
+
+\paragraph{Axis 2 --- Architecture.}
+Architectures span seven categories:
+\emph{statistical} (GP, RBF, SVR, PCE),
+\emph{MLP} (PINNs),
+\emph{Fourier/spectral} (FNO, SFNO),
+\emph{GNN/message-passing} (MeshGraphNet, GraphCast, GNS),
+\emph{transformer/attention} (GNOT, Transolver, DPOT),
+\emph{diffusion/generative} (GenCast, DiffusionPDE), and
+\emph{hybrid} combinations (U-FNO, NeuralGCM).
+The trend is toward attention-based and generative architectures, mirroring developments in NLP and computer vision.
+
+\paragraph{Axis 3 --- Physics Integration.}
+Physics knowledge enters at four levels:
+(i)~\emph{none}---purely data-driven;
+(ii)~\emph{soft constraint}---PDE residuals added to the loss, as in PINNs;
+(iii)~\emph{hard constraint}---conservation laws or symmetries baked into the architecture (equivariant layers, divergence-free outputs); and
+(iv)~\emph{hybrid}---combining learned components with a numerical solver core, as in NeuralGCM.
+
+\paragraph{Axis 4 --- Generalization Scope.}
+Early surrogates are \emph{single-instance} approximations tied to one geometry and boundary condition.
+Neural operators generalize across a \emph{parametric family} of one PDE.
+Recent models such as DPOT and Poseidon handle \emph{multiple PDE families}, while Aurora and PhysiX target \emph{cross-domain foundation} status, aiming to transfer across physics domains with minimal fine-tuning.
+
+
+%% ===================================================================
+\subsection{Comprehensive Comparison}
+\label{sec:comparison-table}
+
+\Cref{tab:master-comparison} provides a side-by-side comparison of representative methods across all four eras.
+\emph{Data need} is rated qualitatively (L = low, hundreds of samples; M = medium, $10^3$--$10^4$; H = high, $>10^4$; VH = very high, $>10^5$).
+\emph{Inference speed} is relative to a single PDE solve on the same hardware
+(the rating $\times N$ denotes an $N$-fold speedup).
+
+{%
+\small
+\setlength{\LTcapwidth}{\textwidth}
+\begin{longtable}{@{}l c l l l l c c@{}}
+\caption{Master comparison of surrogate modeling methods.
+Abbreviations---Repr: input representation; Arch: architecture; Phys: physics integration; Gen: generalization scope; Data: data requirement; Speed: inference speedup over a classical solver.}
+\label{tab:master-comparison} \\
+\toprule
+\textbf{Method} & \textbf{Year} & \textbf{Repr.} & \textbf{Arch.} & \textbf{Phys.} & \textbf{Gen.} & \textbf{Data} & \textbf{Speed} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Method} & \textbf{Year} & \textbf{Repr.} & \textbf{Arch.} & \textbf{Phys.} & \textbf{Gen.} & \textbf{Data} & \textbf{Speed} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{8}{r@{}}{\emph{Continued on next page}} \\
+\bottomrule
+\endfoot
+\bottomrule
+\endlastfoot
+%
+% --- Classical ---
+Kriging / GP   & 1951 & Point  & Statistical & None & Single   & L  & $\times10^2$ \\
+RBF            & 1971 & Point  & Statistical & None & Single   & L  & $\times10^2$ \\
+SVR            & 1995 & Point  & Statistical & None & Single   & L  & $\times10^2$ \\
+PCE            & 2002 & Point  & Statistical & None & Param.   & L  & $\times10^3$ \\
+\midrule
+% --- Physics-Informed ---
+Vanilla PINN   & 2019 & Point  & MLP         & Soft & Single   & L  & $\times10$ \\
+Causal PINN    & 2022 & Point  & MLP         & Soft & Single   & L  & $\times10$ \\
+PI-DeepONet    & 2022 & Func.  & MLP         & Soft & Param.   & L--M & $\times10^2$ \\
+\midrule
+% --- Neural Operators ---
+DeepONet       & 2021 & Func.  & MLP         & None & Param.   & M  & $\times10^3$ \\
+FNO            & 2021 & Grid   & Fourier     & None & Param.   & M  & $\times10^3$ \\
+U-FNO          & 2022 & Grid   & Hybrid      & None & Param.   & M  & $\times10^3$ \\
+SFNO           & 2023 & Grid (S$^2$) & Fourier & None & Param.  & H  & $\times10^4$ \\
+MeshGraphNet   & 2021 & Mesh   & GNN         & None & Param.   & M  & $\times10^2$ \\
+GraphCast      & 2023 & Mesh   & GNN         & None & Param.   & VH & $\times10^4$ \\
+GNS            & 2020 & Pt.~cloud & GNN      & None & Param.   & M  & $\times10^2$ \\
+GINO           & 2023 & Pt.~cloud+SDF & GNN+Fourier & None & Param. & M & $\times10^2$ \\
+GNOT           & 2023 & Mesh   & Transformer & None & Param.   & M  & $\times10^2$ \\
+Transolver     & 2024 & Pt.~cloud & Transformer & None & Multi & M  & $\times10^3$ \\
+\midrule
+% --- Foundation Models ---
+DPOT           & 2024 & Grid   & Transformer & None  & Multi    & H  & $\times10^3$ \\
+Poseidon       & 2024 & Grid   & Transformer & None  & Multi    & H  & $\times10^3$ \\
+GenCast        & 2024 & Grid (S$^2$) & Diffusion & Hybrid & Param. & VH & $\times10^3$ \\
+NeuralGCM      & 2024 & Grid (S$^2$) & Hybrid  & Hard  & Param.  & VH & $\times10^3$ \\
+DiffusionPDE   & 2024 & Grid   & Diffusion   & Soft  & Multi    & H  & $\times10^2$ \\
+Aurora         & 2024 & Grid (S$^2$) & Transformer & Hybrid & Found. & VH & $\times10^4$ \\
+PhysiX         & 2025 & Geom.  & Transformer & Hybrid & Found.  & VH & $\times10^3$ \\
+\end{longtable}
+}%
+
+\Cref{tab:strengths-limits} highlights the key strength and limitation of each method family, complementing the quantitative columns above.
+
+\begin{table}[!ht]
+\centering
+\caption{Key strengths and limitations by method family.}
+\label{tab:strengths-limits}
+\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{@{}l X X@{}}
+\toprule
+\textbf{Family} & \textbf{Key Strength} & \textbf{Key Limitation} \\
+\midrule
+Classical (GP, RBF, PCE) &
+  Closed-form UQ; excellent in low dimensions &
+  Curse of dimensionality; cannot generalize across geometries \\
+PINNs &
+  Data-free training with known PDE; strong physics grounding &
+  Slow training; poor scaling to large domains; spectral bias \\
+DeepONet &
+  Flexible sensor placement; mesh-free &
+  Accuracy degrades for high-frequency outputs \\
+FNO family &
+  Global spectral receptive field; very fast inference &
+  Restricted to regular grids; high memory for 3-D \\
+GNN-based &
+  Native support for unstructured meshes &
+  Message-passing range limited; scaling to millions of nodes \\
+Transformer-based &
+  Captures long-range dependencies; multi-PDE capable &
+  Quadratic attention cost; large training budget \\
+Diffusion-based &
+  Probabilistic forecasts; calibrated uncertainty &
+  Slow sampling; harder to enforce strict conservation \\
+Foundation models &
+  Cross-domain transfer; few-shot adaptation &
+  Massive pre-training cost; potential domain mismatch \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Several trends emerge from the comparison.
+First, \emph{data requirements have grown} from hundreds of simulations for classical surrogates to millions of snapshots for foundation models, reflecting a shift from sample-efficient interpolation to large-scale representation learning.
+Second, \emph{inference speed improves} roughly in proportion to architectural sophistication: spectral and attention-based operators routinely achieve $10^3$--$10^4\times$ speedups, whereas PINNs, which must solve a per-instance optimization, offer only modest $10\times$ gains.
+Third, \emph{physics integration is strongest in the earliest and latest methods}---classical surrogates embed domain knowledge through design-of-experiments, PINNs embed it through the loss, and the newest hybrid models (NeuralGCM, Aurora) embed it through coupled solver--network architectures---while the middle generation of pure neural operators largely treats physics as an implicit feature of training data.
+
+%% ===================================================================
+\subsection{Practical Selection Guide}
+\label{sec:selection-guide}
+
+No single surrogate dominates across all criteria.
+The following decision heuristics, distilled from the comparisons above, can guide practitioners toward an appropriate method family.
+
+\begin{enumerate}[leftmargin=*, itemsep=2pt]
+  \item \textbf{Structured regular grid + fast inference needed.}
+    The FNO family (FNO, U-FNO, SFNO) offers the best speed--accuracy trade-off on uniform Cartesian or spherical grids.
+
+  \item \textbf{Unstructured or adaptive mesh.}
+    GNN-based methods (MeshGraphNet, GNS) handle arbitrary connectivity.
+    For long-range interactions, Transolver's attention mechanism may be preferable.
+
+  \item \textbf{Complex 3-D geometry with varying shapes.}
+    GINO or geometry-conditioned architectures that ingest SDF or point-cloud representations avoid remeshing overhead.
+
+  \item \textbf{Scarce data with known governing equations.}
+    PINNs or physics-informed DeepONet exploit PDE residuals to reduce the data requirement, sometimes to zero labeled samples.
+
+  \item \textbf{Multiple PDE families in a single model.}
+    Pre-trained multi-PDE models (DPOT, Poseidon) amortize the cost of learning shared representations and can be fine-tuned to new equations with limited data.
+
+  \item \textbf{Probabilistic or ensemble forecasts.}
+    Diffusion-based surrogates (GenCast, DiffusionPDE) provide calibrated uncertainty estimates.
+    For low-dimensional problems, Gaussian processes remain a strong baseline.
+
+  \item \textbf{Global spherical domain (weather, climate).}
+    SFNO, GraphCast, or Aurora exploit spherical harmonics or icosahedral meshes to avoid polar singularities inherent in lat--lon grids.
+
+  \item \textbf{Low-dimensional parameter space ($d \lesssim 20$).}
+    Classical surrogates---Kriging, PCE, RBF---remain competitive and offer analytic uncertainty quantification at negligible computational cost.
+\end{enumerate}
+
+When multiple criteria apply, hybrid strategies are often effective: for example, using a PINN-pretrained initialization for a neural operator, or coupling a learned emulator with a coarse numerical solver as in NeuralGCM.
+
+%% ===================================================================
+\subsection{Summary}
+\label{sec:taxonomy-summary}
+
+This chapter organized the full landscape of surrogate modeling into a four-axis taxonomy and a comprehensive comparison table spanning classical, physics-informed, neural-operator, and foundation-model approaches.
+The central finding is that \emph{no single method dominates}: the optimal choice depends on the interplay of data availability, geometric complexity, required uncertainty quantification, and computational budget.
+The selection guide above provides concrete entry points for practitioners navigating this growing and rapidly evolving design space.
