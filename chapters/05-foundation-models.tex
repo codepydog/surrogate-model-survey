@@ -96,7 +96,7 @@ At inference time, the model can solve both forward problems (given $a$, sample 
 This capability is particularly valuable for inverse problems under partial observation, where classical methods require explicit regularization.
 
 \paragraph{Physics-informed diffusion.}
-Ben Haj Ali et al.~\cite{BenHajAli2025} addressed a key limitation of purely data-driven diffusion surrogates: while they produce visually plausible fields, the generated solutions may violate the underlying PDE constraints.
+Ben Haj Ali et al.~\cite{Ben-Haj-Ali2025} addressed a key limitation of purely data-driven diffusion surrogates: while they produce visually plausible fields, the generated solutions may violate the underlying PDE constraints.
 Their approach enforces PDE residuals directly within the diffusion sampling process by modifying the score function:
 \begin{equation}
   \label{eq:physics-guided-diffusion}
@@ -244,7 +244,7 @@ Third, there is a growing convergence between the paradigms used for language, v
 \subsection{Multi-Fidelity and Transfer Learning}
 \label{ssec:multifidelity-transfer}
 
-Classical surrogate modeling has long exploited multi-fidelity strategies---combining a small number of expensive high-fidelity simulations with abundant cheap low-fidelity evaluations to reduce the total computational budget (see \Cref{sec:classical-methods}).
+Classical surrogate modeling has long exploited multi-fidelity strategies---combining a small number of expensive high-fidelity simulations with abundant cheap low-fidelity evaluations to reduce the total computational budget (see \Cref{sec:classical}).
 Deep learning offers new mechanisms for realizing this idea.
 
 Yang et al.~\cite{Yang2024} proposed \emph{B-DeepONet}, which extends the DeepONet architecture (cf.\ \Cref{sec:neural-operators}) with a Bayesian transfer learning framework for multi-fidelity operator learning.
