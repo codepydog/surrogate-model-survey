@@ -1,11 +1,305 @@
-\section{Foundation Models and Latest SOTA}
+\section{Foundation Models and Latest State of the Art}
 \label{sec:foundation-models}
 
-% TODO: Write foundation models chapter
-% - Pretrained PDE solvers (DPOT, MPP, Poseidon)
-% - Diffusion-based surrogates (DiffusionPDE, GenCFD)
-% - Multi-physics foundation (Aurora, Prithvi)
-% - Weather SOTA (Pangu-Weather, GenCast, NeuralGCM)
-% - LLM + Physics trends
-% - Geometry-conditioned methods
-% - Industrial deployment (PhysicsNeMo)
+The preceding chapters traced the evolution of surrogate modeling from classical response surfaces through physics-informed neural networks to neural operators that learn mappings between infinite-dimensional function spaces.
+Each of these paradigms, however, shares a fundamental limitation: a model trained on one PDE family, one set of boundary conditions, or one physical domain must typically be retrained---or at least substantially fine-tuned---before it can be applied to a different problem.
+The year 2023 marked the beginning of a paradigm shift, borrowing directly from the success of large language models in natural language processing: the development of \emph{foundation models for science}.
+
+A foundation model for scientific computing is characterized by three properties: (i) it is \emph{pre-trained} on large, diverse datasets spanning multiple PDE families, physical domains, or simulation codes; (ii) it is \emph{transferable}, meaning that a single set of pre-trained weights can be adapted to new downstream tasks via lightweight fine-tuning or even zero-shot inference; and (iii) it exhibits \emph{scaling behavior}, with performance improving predictably as model size, data volume, and compute increase.
+This chapter surveys the rapid emergence of such models, beginning with pre-trained PDE solvers (Section~\ref{ssec:pretrained-pde}), then examining diffusion-based surrogates that provide probabilistic predictions (Section~\ref{ssec:diffusion-surrogates}), the spectacular success of neural weather prediction (Section~\ref{ssec:weather}), emerging architectures (Section~\ref{ssec:emerging-arch}), multi-fidelity and transfer learning strategies (Section~\ref{ssec:multifidelity-transfer}), and industrial deployment (Section~\ref{ssec:deployment}).
+We close with a summary of open questions that will shape the next generation of scientific surrogates (Section~\ref{ssec:fm-summary}).
+
+
+%% ===================================================================
+\subsection{Pre-trained PDE Solvers}
+\label{ssec:pretrained-pde}
+
+The core premise of pre-trained PDE solvers is straightforward: by exposing a single large model to a diverse collection of PDE datasets during pre-training, the model acquires general-purpose representations of physical dynamics that transfer to unseen equations and geometries with minimal additional data.
+This is the scientific analog of pre-training a language model on a broad text corpus before fine-tuning on a specific task.
+
+\paragraph{DPOT.}
+Hao et al.~\cite{Hao2024} introduced the \emph{Denoising Pre-trained Operator Transformer} (DPOT), a 0.5-billion-parameter model pre-trained on over ten heterogeneous PDE datasets including Navier--Stokes, shallow water, diffusion--reaction, and compressible flow problems.
+DPOT employs an autoregressive rollout strategy combined with a denoising objective: during pre-training, Gaussian noise is injected into intermediate trajectory states, and the model is trained to recover clean predictions.
+The denoising mechanism serves a dual purpose---it acts as a regularizer during pre-training and reduces error accumulation during long autoregressive rollouts at inference time.
+After pre-training, DPOT achieves state-of-the-art results on multiple benchmarks with as few as 50 fine-tuning samples, demonstrating the transfer efficiency that foundation models promise.
+
+\paragraph{Poseidon.}
+Herde et al.~\cite{Herde2024} proposed \emph{Poseidon}, a multiscale operator transformer designed for pre-training on diverse PDE data.
+A key architectural innovation is the use of \emph{time-conditioned layer normalization}, in which the normalization parameters of each transformer block are modulated by the physical time coordinate:
+\begin{equation}
+  \label{eq:poseidon-layernorm}
+  \mathrm{LayerNorm}_t(x) = \gamma(t) \cdot \frac{x - \mu}{\sigma} + \beta(t),
+\end{equation}
+where $\gamma(t)$ and $\beta(t)$ are learned affine functions of the time variable $t$.
+This mechanism allows a single model to represent solution dynamics at different temporal stages without requiring separate time embeddings.
+Pre-trained on a curated multi-PDE corpus, Poseidon excels on 15 downstream tasks, outperforming task-specific baselines on the majority of them.
+
+\paragraph{CoDA-NO.}
+Rahman et al.~\cite{Rahman2024} introduced \emph{Codomain Attention Neural Operator} (CoDA-NO), which tokenizes functions along the \emph{codomain} (output channels) rather than the spatial domain.
+For a vector-valued PDE solution $\mathbf{u}:\Omega\to\mathbb{R}^c$, each output channel is treated as a separate token, enabling cross-channel attention that captures inter-variable coupling.
+This tokenization strategy is particularly effective for multi-physics pre-training, where different PDE families have different numbers and types of output variables.
+CoDA-NO achieves improvements exceeding 36\% over single-task baselines when pre-trained across multiple physics domains and fine-tuned on individual tasks.
+
+\paragraph{Unified conditioning approaches.}
+Zhao et al.~\cite{Zhao2024} developed \emph{PDE-FM}, a framework that handles varying equation types, boundary conditions, and domain geometries through a unified conditioning mechanism.
+Rather than designing separate input encoders for each PDE family, PDE-FM encodes equation-level metadata (e.g., PDE type, boundary condition type, Reynolds number) as conditioning tokens that modulate the transformer's attention layers.
+This enables a single model to generalize across elliptic, parabolic, and hyperbolic equations without architectural changes.
+
+\paragraph{Scaling laws and multi-physics pre-training.}
+Subramanian et al.~\cite{Subramanian2024} provided the first systematic characterization of scaling laws for neural PDE solvers, demonstrating that test error decreases as a power law with respect to model size, dataset size, and compute budget---mirroring the well-known scaling laws observed in large language models.
+Their analysis reveals that transfer from pre-training to downstream tasks is most effective when the pre-training distribution includes PDE families that share structural similarities (e.g., similar conservation laws or symmetries) with the target task.
+
+McCabe et al.~\cite{McCabe2024} further advanced this direction with the \emph{Multiple Physics Pretraining} (MPP) framework, demonstrating that joint pre-training across heterogeneous physics datasets---including fluids, electromagnetics, and diffusion processes---improves downstream performance compared to training on any single domain.
+The key insight is that shared inductive biases (e.g., locality, conservation, smoothness) enable positive transfer even between superficially different physical systems.
+
+\paragraph{Data infrastructure.}
+The development of foundation models for PDEs requires large, standardized training corpora.
+Ohana et al.~\cite{Ohana2024well} introduced \emph{The Well}, a 15-terabyte dataset spanning 16 physics domains, including turbulence, astrophysical flows, biological transport, and plasma dynamics.
+The Well provides a unified data format, standardized train/test splits, and baseline evaluations, serving an analogous role to ImageNet in computer vision---a shared benchmark that enables reproducible comparison of pre-trained PDE solvers.
+
+\paragraph{Comparison of pre-trained PDE solvers.}
+\Cref{tab:pretrained-pde} summarizes the key characteristics of the pre-trained PDE solvers discussed above.
+
+\begin{table}[t]
+\centering
+\caption{Comparison of pre-trained PDE solvers. ``Params'' denotes the number of trainable parameters. ``Pre-training data'' indicates the diversity of the training corpus. ``Transfer'' summarizes the downstream adaptation strategy.}
+\label{tab:pretrained-pde}
+\small
+\begin{tabularx}{\textwidth}{@{}l l l l X@{}}
+\toprule
+\textbf{Model} & \textbf{Params} & \textbf{Architecture} & \textbf{Pre-training data} & \textbf{Key innovation} \\
+\midrule
+DPOT \cite{Hao2024} & 0.5B & Operator Transformer & 10+ PDE datasets & Denoising + autoregressive rollout \\
+Poseidon \cite{Herde2024} & -- & Multiscale ViT & Multi-PDE corpus & Time-conditioned layer norm \\
+CoDA-NO \cite{Rahman2024} & -- & Codomain attention & Multi-physics & Codomain tokenization for multi-variable PDEs \\
+PDE-FM \cite{Zhao2024} & -- & Cond.\ Transformer & Mixed PDE types & Unified equation/BC conditioning \\
+MPP \cite{McCabe2024} & -- & Transformer & Heterogeneous physics & Joint multi-physics pre-training \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+
+%% ===================================================================
+\subsection{Diffusion-Based Surrogates}
+\label{ssec:diffusion-surrogates}
+
+Score-based diffusion models, originally developed for image generation, have emerged as a powerful paradigm for scientific surrogates.
+Their appeal for physics applications is threefold.
+First, diffusion models are inherently \emph{probabilistic}: they learn the full conditional distribution $p(u \mid a)$ rather than a single point estimate, providing natural uncertainty quantification.
+Second, they can capture \emph{multi-modal} solution distributions, which arise in problems with symmetry-breaking bifurcations or non-unique solutions.
+Third, the iterative denoising process can be guided by physics-based losses, enabling a form of test-time compute that improves solution accuracy.
+
+\paragraph{DiffusionPDE.}
+Huang et al.~\cite{Huang2024} proposed \emph{DiffusionPDE}, which models the \emph{joint distribution} of PDE coefficients and solutions.
+Given a PDE of the form $\mathcal{L}_a u = f$, DiffusionPDE trains a diffusion model on the joint variable $(a, u)$, learning the score function $\nabla_{(a,u)} \log p(a, u)$.
+At inference time, the model can solve both forward problems (given $a$, sample $u$) and inverse problems (given partial observations of $u$, infer $a$) through conditional sampling.
+This capability is particularly valuable for inverse problems under partial observation, where classical methods require explicit regularization.
+
+\paragraph{Physics-informed diffusion.}
+Ben Haj Ali et al.~\cite{BenHajAli2025} addressed a key limitation of purely data-driven diffusion surrogates: while they produce visually plausible fields, the generated solutions may violate the underlying PDE constraints.
+Their approach enforces PDE residuals directly within the diffusion sampling process by modifying the score function:
+\begin{equation}
+  \label{eq:physics-guided-diffusion}
+  \tilde{s}_\theta(u_t, t) = s_\theta(u_t, t) - \lambda(t)\,\nabla_{u_t}\|\mathcal{R}[\hat{u}_0(u_t)]\|^2,
+\end{equation}
+where $s_\theta$ is the learned score, $\hat{u}_0(u_t)$ is the clean solution estimate at denoising step $t$, and $\mathcal{R}[\cdot]$ denotes the PDE residual operator.
+The guidance weight $\lambda(t)$ is annealed during sampling.
+This physics-informed guidance achieves a 100-fold reduction in PDE residual error compared to unguided diffusion, while preserving the probabilistic nature of the predictions.
+
+\paragraph{CorrDiff.}
+Mardani et al.~\cite{Mardani2025} developed \emph{CorrDiff} (Corrective Diffusion), targeting the practically important problem of atmospheric downscaling---generating high-resolution weather fields from coarse global model output.
+CorrDiff decomposes the downscaling task into a deterministic regression step (predicting the conditional mean) and a stochastic residual correction modeled by a diffusion process.
+Applied to downscaling from 25\,km to 2\,km resolution over Taiwan, CorrDiff produces physically consistent high-resolution fields that are 500 times faster than traditional numerical weather prediction (NWP) downscaling, while capturing fine-scale orographic effects and extreme precipitation statistics.
+
+\paragraph{PDE-Refiner.}
+Lippe et al.~\cite{Lippe2024} proposed \emph{PDE-Refiner}, which repurposes the denoising framework not for generation but for \emph{reducing error accumulation} in autoregressive PDE rollouts.
+The key observation is that autoregressive neural PDE solvers systematically lose high-frequency content over long rollouts, leading to overly smooth predictions.
+PDE-Refiner trains a denoising model conditioned on the current (noisy) prediction to recover the missing fine-scale details.
+Applied iteratively, this refinement step maintains spectral fidelity over hundreds of time steps, significantly extending the useful prediction horizon.
+
+The convergence of diffusion models and PDE solving represents one of the most active frontiers in scientific machine learning.
+By providing probabilistic predictions with built-in uncertainty quantification, diffusion-based surrogates address a critical limitation of deterministic neural operators, particularly for applications in risk assessment, ensemble forecasting, and Bayesian inference.
+
+
+%% ===================================================================
+\subsection{Weather and Earth System Models}
+\label{ssec:weather}
+
+Neural weather prediction is arguably the most visible success story of scientific surrogates, and it has unfolded with remarkable speed.
+In fewer than three years (2022--2025), AI weather models progressed from proof-of-concept demonstrations to operational systems that outperform the world's best numerical weather prediction models on the majority of forecast targets.
+This trajectory offers a template---and a cautionary tale---for the broader adoption of surrogate models in computational science.
+
+\paragraph{Early milestones.}
+Pathak et al.~\cite{Pathak2022} introduced \emph{FourCastNet}, an Adaptive Fourier Neural Operator (AFNO) trained on ERA5 reanalysis data at 0.25$^\circ$ resolution (approximately 25\,km).
+FourCastNet demonstrated that a neural network could produce global weather forecasts competitive with operational NWP at a fraction of the computational cost, generating 10-day forecasts in under two seconds on a single GPU (see also the discussion in \Cref{sec:neural-operators}).
+However, FourCastNet exhibited systematic blurring at longer lead times---a limitation common to deterministic autoregressive models that minimize mean squared error.
+
+\paragraph{Surpassing operational NWP.}
+The watershed moment came with \emph{Pangu-Weather}~\cite{Bi2023}, the first AI system to outperform the European Centre for Medium-Range Weather Forecasts (ECMWF) High-Resolution forecast (HRES) across all atmospheric variables and lead times.
+Pangu-Weather employs a 3D Earth-Specific Transformer that processes the full vertical column of the atmosphere, with separate attention mechanisms for pressure-level and surface variables.
+Pre-trained on 39 years of ERA5 data, it produces 7-day global forecasts in approximately 1.4 seconds.
+
+Shortly thereafter, Lam et al.~\cite{Lam2023} introduced \emph{GraphCast}, a graph neural network--based model that operates on a multi-mesh representation of the sphere (as discussed in \Cref{sec:neural-operators}).
+GraphCast outperformed HRES on over 90\% of verification targets spanning 252 variable--level--lead-time combinations.
+Chen et al.~\cite{Chen2023fengwu} developed \emph{FengWu}, a multi-task transformer with cross-variable attention, extending skillful deterministic forecasts to 10.75 days---approaching the theoretical predictability limit of the atmosphere.
+
+\paragraph{Foundation model approaches.}
+Nguyen et al.~\cite{Nguyen2023} proposed \emph{ClimaX}, a pre-trained Vision Transformer (ViT) trained on the CMIP6 climate model ensemble.
+ClimaX is notable for its generality: the same pre-trained backbone can be fine-tuned for weather forecasting, regional downscaling, and climate projection, making it one of the first true foundation models for atmospheric science.
+The architecture uses variable-specific tokenization---each atmospheric variable at each pressure level is embedded independently before being processed by the transformer---enabling flexible adaptation to tasks with different input variable sets.
+
+\paragraph{Probabilistic and ensemble forecasting.}
+A major limitation of the deterministic models above is their inability to quantify forecast uncertainty.
+Price et al.~\cite{Price2024} addressed this with \emph{GenCast}, a diffusion-based ensemble forecasting system.
+GenCast generates an ensemble of forecasts by sampling from a learned conditional distribution, naturally capturing flow-dependent uncertainty.
+In systematic evaluation against the ECMWF Ensemble forecast (ENS), GenCast outperformed ENS on 97.4\% of targets, including tropical cyclone tracking and extreme wind speed prediction.
+This result is particularly significant because it demonstrates that AI models can match the reliability and calibration of physics-based ensembles, not just the accuracy of deterministic forecasts.
+
+\paragraph{Hybrid approaches.}
+Kochkov et al.~\cite{Kochkov2024} developed \emph{NeuralGCM}, a hybrid system that embeds machine learning parameterizations within a differentiable atmospheric dynamical core.
+Unlike purely data-driven models, NeuralGCM explicitly solves the resolved-scale fluid dynamics equations while using neural networks to parameterize unresolved processes such as convection, radiation, and turbulent mixing.
+The resulting model is competitive with state-of-the-art AI models for 1--15 day weather forecasting and, crucially, remains stable for multi-decade climate simulations---a capability that purely data-driven models have not yet convincingly demonstrated.
+NeuralGCM illustrates a ``best of both worlds'' philosophy: leveraging the structural guarantees of classical solvers (conservation laws, dynamical consistency) while using ML to accelerate the most computationally expensive components.
+
+\paragraph{Operational systems and large-scale foundation models.}
+The success of AI weather prediction has driven operational centers to develop their own systems.
+Lang et al.~\cite{Lang2024} described \emph{AIFS}, the ECMWF's Artificial Intelligence Forecasting System, which represents the transition from research prototype to operational deployment at the world's leading weather prediction center.
+Bodnar et al.~\cite{Bodnar2024} introduced \emph{Aurora}, a 1.3-billion-parameter foundation model trained on over one million hours of diverse Earth system data, covering not only atmospheric dynamics but also air quality and ocean surface waves.
+Aurora's multi-task architecture processes heterogeneous input variables through a shared transformer backbone with task-specific prediction heads, demonstrating that a single foundation model can serve multiple Earth system prediction tasks.
+
+\paragraph{Summary of the weather modeling trajectory.}
+\Cref{tab:weather-evolution} presents the evolution of neural weather prediction models, illustrating the rapid progression from single-task deterministic models to multi-task foundation models with probabilistic capabilities.
+
+\begin{table}[t]
+\centering
+\caption{Evolution of neural weather prediction models. ``vs HRES'' indicates the fraction of ECMWF HRES verification targets on which the AI model is superior. Models are listed in approximate chronological order.}
+\label{tab:weather-evolution}
+\small
+\begin{tabularx}{\textwidth}{@{}l l l l X@{}}
+\toprule
+\textbf{Model} & \textbf{Architecture} & \textbf{Type} & \textbf{vs HRES} & \textbf{Key contribution} \\
+\midrule
+FourCastNet \cite{Pathak2022} & AFNO & Deterministic & Competitive & First real-time global AI forecast \\
+Pangu-Weather \cite{Bi2023} & 3D Transformer & Deterministic & $>$100\% & First to beat HRES on all variables \\
+GraphCast \cite{Lam2023} & GNN & Deterministic & 90\% & Multi-mesh graph on the sphere \\
+FengWu \cite{Chen2023fengwu} & Transformer & Deterministic & -- & 10.75-day forecast skill \\
+ClimaX \cite{Nguyen2023} & ViT & Foundation & -- & Pre-trained on CMIP6, multi-task \\
+GenCast \cite{Price2024} & Diffusion & Probabilistic & 97.4\%$^*$ & Outperforms ENS ensemble \\
+NeuralGCM \cite{Kochkov2024} & Hybrid (ML+GCM) & Hybrid & Competitive & Stable for multi-decade climate \\
+AIFS \cite{Lang2024} & Transformer & Operational & -- & ECMWF's operational AI system \\
+Aurora \cite{Bodnar2024} & Transformer (1.3B) & Foundation & -- & Weather, air quality, ocean waves \\
+\bottomrule
+\multicolumn{5}{@{}l}{\footnotesize $^*$Compared against ECMWF ENS rather than HRES.}
+\end{tabularx}
+\end{table}
+
+The weather prediction story carries a broader lesson for the scientific surrogate community.
+Weather is the ``ImageNet moment'' for scientific machine learning: a domain where massive, high-quality training data (ERA5 reanalysis, 80+ years at hourly resolution), well-defined evaluation metrics (RMSE and ACC against observations), and enormous practical value (economic impact estimated at billions of dollars annually) combined to enable rapid progress.
+Other scientific domains---materials science, fluid dynamics, climate projection---are beginning to follow the same trajectory, but face steeper challenges in data availability, standardized benchmarks, and validation protocols.
+
+
+%% ===================================================================
+\subsection{Emerging Architectures and Paradigms}
+\label{ssec:emerging-arch}
+
+Beyond the established approaches discussed above, several emerging architectural paradigms point toward the future direction of scientific foundation models.
+
+\paragraph{Autoregressive next-token prediction for physics.}
+Nguyen et al.~\cite{Nguyen2025physix} introduced \emph{PhysiX}, a 4.5-billion-parameter model that applies the large language model paradigm---discrete tokenization followed by next-token prediction---to physical simulation.
+PhysiX discretizes continuous physical fields into a finite vocabulary using a learned vector quantizer, then trains an autoregressive transformer to predict the next token in a flattened spatio-temporal sequence.
+This approach enables the direct application of scaling recipes developed for language models (context length extension, KV-cache optimization, speculative decoding) to physics problems.
+Early results demonstrate competitive accuracy on turbulence and multi-physics benchmarks, though the discretization introduces quantization artifacts that require careful codebook design.
+
+\paragraph{Walrus.}
+McCabe et al.~\cite{McCabe2025walrus} developed \emph{Walrus}, a foundation model from the Polymathic AI collaboration, pre-trained on The Well dataset~\cite{Ohana2024well}.
+Walrus targets fluid dynamics specifically, leveraging the large-scale curated data in The Well to learn transferable representations of turbulent flows across different Reynolds numbers, geometries, and forcing conditions.
+Its architecture combines a multiscale encoder with a diffusion-based decoder, balancing deterministic large-scale prediction with stochastic fine-scale generation.
+
+\paragraph{Universal Physics Transformers.}
+Alkin et al.~\cite{Alkin2025} proposed \emph{Universal Physics Transformers} (UPT), a unified backbone architecture designed to scale across different spatial resolutions, temporal horizons, and physics types without architectural modification.
+UPT introduces a resolution-agnostic tokenization scheme based on adaptive mesh refinement principles: regions of high gradient are tokenized at finer resolution, while smooth regions receive coarser tokens.
+This adaptive strategy enables a single model to handle problems ranging from turbulent boundary layers (requiring fine resolution) to large-scale convection (requiring broad spatial coverage) within the same forward pass.
+
+\paragraph{Latent-space operators.}
+Wang et al.~\cite{Wang2024lno} introduced the \emph{Latent Neural Operator} (LNO), which projects both the input function and the PDE-specific physics encoding into a shared latent space via \emph{physics-cross-attention}:
+\begin{equation}
+  \label{eq:lno}
+  z = \mathrm{CrossAttn}(Q = f_\phi(a),\; K = V = g_\psi(\mathcal{P})),
+\end{equation}
+where $f_\phi$ encodes the input function, $g_\psi$ encodes the physics context (equation coefficients, boundary conditions), and $z$ is the latent representation on which the operator acts.
+By operating in a compressed latent space, LNO reduces computational cost while maintaining accuracy, and the physics-cross-attention mechanism provides an explicit pathway for conditioning on equation-level information.
+
+\paragraph{Compositional approaches.}
+Karlbauer et al.~\cite{Karlbauer2024} proposed a \emph{compositional} framework for multi-physics problems, in which separate neural modules are trained for individual physical processes (e.g., advection, diffusion, reaction) and composed at inference time to solve coupled systems.
+This modular design mirrors the operator-splitting strategies used in classical numerical methods and offers a principled path toward multi-physics foundation models that avoid the combinatorial explosion of training on every possible combination of coupled PDEs.
+
+\paragraph{Converging trends.}
+Across these diverse approaches, several trends are evident.
+First, the transformer architecture has become the dominant backbone for scientific foundation models, owing to its proven scaling properties and flexibility.
+Second, the choice of tokenization---how continuous physical fields are discretized into tokens---has emerged as a critical design decision, with spatial, codomain, spectral, and adaptive strategies all offering distinct advantages.
+Third, there is a growing convergence between the paradigms used for language, vision, and physics: pre-training on diverse data, scaling model and data size, and adapting via fine-tuning or prompting.
+
+
+%% ===================================================================
+\subsection{Multi-Fidelity and Transfer Learning}
+\label{ssec:multifidelity-transfer}
+
+Classical surrogate modeling has long exploited multi-fidelity strategies---combining a small number of expensive high-fidelity simulations with abundant cheap low-fidelity evaluations to reduce the total computational budget (see \Cref{sec:classical-methods}).
+Deep learning offers new mechanisms for realizing this idea.
+
+Yang et al.~\cite{Yang2024} proposed \emph{B-DeepONet}, which extends the DeepONet architecture (cf.\ \Cref{sec:neural-operators}) with a Bayesian transfer learning framework for multi-fidelity operator learning.
+The model is first pre-trained on low-fidelity simulation data, then fine-tuned on a small number of high-fidelity samples using a Bayesian posterior update on the network parameters.
+This approach bridges classical multi-fidelity methods (co-kriging, multi-level Monte Carlo) with deep operator learning, achieving substantial accuracy improvements over single-fidelity baselines while providing calibrated uncertainty estimates.
+
+Lu et al.~\cite{Lu2024} conducted a rigorous comparative study of FNO and DeepONet across a range of benchmark problems, providing practical guidelines for practitioners.
+Their analysis reveals that neither architecture uniformly dominates: FNO excels on problems with smooth, periodic solutions where spectral representations are natural, while DeepONet is more flexible for irregular geometries and heterogeneous input representations.
+The study also highlights the importance of fair comparison protocols---controlling for model size, training data, and hyperparameter tuning---which are often lacking in the operator learning literature.
+
+Magnani et al.~\cite{Magnani2024} introduced \emph{Bayesian Neural Operators}, which apply the Laplace approximation to provide principled uncertainty quantification for neural operator predictions.
+Given a trained neural operator $\mathcal{G}_\theta$, the Laplace approximation constructs a Gaussian posterior $p(\theta \mid \mathcal{D}) \approx \mathcal{N}(\theta^*, H^{-1})$ centered at the maximum-a-posteriori estimate $\theta^*$, where $H$ is the Hessian of the loss.
+Predictive uncertainty is then obtained by marginalizing over the approximate posterior, yielding calibrated error bars that correlate well with actual prediction errors across multiple PDE benchmarks.
+
+
+%% ===================================================================
+\subsection{Industrial Deployment}
+\label{ssec:deployment}
+
+The translation of research-grade neural surrogates into production engineering tools requires addressing challenges beyond raw accuracy: inference latency, integration with existing simulation workflows, validation against regulatory standards, and trust from domain experts.
+
+NVIDIA's \emph{PhysicsNeMo} framework (formerly Modulus) represents the most comprehensive industrial effort to date, offering 24 model architectures---including FNO, DeepONet, graph neural operators, and diffusion models---within a unified training and deployment pipeline.
+PhysicsNeMo provides automatic mixed-precision training, multi-GPU scaling, and integration with NVIDIA Omniverse for digital twin applications.
+The companion \emph{DoMINO NIM} (NVIDIA Inference Microservice) provides API-accessible inference endpoints, enabling surrogate model predictions to be consumed by downstream engineering tools (CAD software, optimization loops, monitoring dashboards) without requiring ML expertise from end users.
+
+Despite these advances, a significant gap remains between research demonstrations and industrial deployment.
+Three factors dominate this gap:
+\begin{itemize}[nosep]
+  \item \textbf{Data scarcity.} Industrial simulation data are often proprietary, heterogeneous, and orders of magnitude smaller than the public datasets used in research. Transfer learning from pre-trained foundation models (Section~\ref{ssec:pretrained-pde}) offers a promising mitigation strategy, but its effectiveness on highly specialized industrial physics remains to be established.
+  \item \textbf{Validation.} Engineering applications require rigorous verification and validation (V\&V) protocols. Current neural surrogates lack standardized certification procedures, making it difficult for practitioners to quantify the risk of deploying a learned model in safety-critical applications.
+  \item \textbf{Trust.} Domain experts who have spent decades developing and validating physics-based solvers are understandably cautious about replacing them with opaque neural networks. Interpretability, uncertainty quantification (Section~\ref{ssec:multifidelity-transfer}), and hybrid approaches that preserve physical structure (such as NeuralGCM~\cite{Kochkov2024}) are essential for building trust.
+\end{itemize}
+
+A practical example is data center thermal management, where surrogate models can approximate computationally expensive conjugate heat transfer simulations to enable real-time cooling optimization.
+In such settings, the surrogate must predict temperature fields under varying workload distributions, airflow configurations, and ambient conditions---precisely the kind of parametric variability that pre-trained foundation models are designed to handle.
+The combination of PhysicsNeMo-based training, Bayesian uncertainty quantification~\cite{Magnani2024}, and physics-informed constraints offers a viable pipeline for such industrial use cases, though rigorous validation against field measurements remains the critical bottleneck.
+
+
+%% ===================================================================
+\subsection{Summary and Open Questions}
+\label{ssec:fm-summary}
+
+The emergence of foundation models for science represents a qualitative shift in surrogate modeling: from bespoke, single-task approximations to general-purpose, transferable systems that leverage pre-training on diverse physical data.
+The distinction between a ``large surrogate'' and a ``foundation model'' lies not merely in parameter count, but in three capabilities: (i) pre-training on heterogeneous data spanning multiple PDE families or physical domains, (ii) demonstrable transfer to downstream tasks unseen during pre-training, and (iii) scaling behavior that rewards increased model size and data volume with predictable performance gains.
+
+Several open questions will shape the trajectory of this rapidly evolving field:
+\begin{itemize}[nosep]
+  \item \textbf{Scaling laws for physics.} While preliminary evidence~\cite{Subramanian2024} suggests that neural PDE solvers exhibit power-law scaling, the precise exponents, the role of data diversity (versus sheer volume), and the existence of scaling ceilings imposed by physical constraints remain poorly understood.
+  \item \textbf{Data curation.} The success of foundation models in NLP and vision rested on massive, curated datasets (Common Crawl, LAION). The Well~\cite{Ohana2024well} is a promising start, but scientific data curation poses unique challenges: simulation fidelity varies, metadata standards are lacking, and the ``long tail'' of niche physics domains may be underrepresented.
+  \item \textbf{Cross-domain transfer.} Can a model pre-trained on fluid dynamics transfer meaningfully to solid mechanics, or quantum chemistry? The theoretical conditions under which cross-domain transfer succeeds---and when it fails catastrophically---are not yet established.
+  \item \textbf{Trustworthiness.} For foundation models to be deployed in engineering and policy decisions, they must provide calibrated uncertainty estimates, degrade gracefully outside their training distribution, and offer sufficient interpretability for domain experts to diagnose failures.
+  \item \textbf{Reproducibility.} Many of the models surveyed in this chapter are described in preprints from 2024--2025. Reproducibility---of training procedures, evaluation protocols, and reported performance numbers---has not yet been systematically verified by the community.
+\end{itemize}
+
+The field is moving at an extraordinary pace.
+The progression from FourCastNet (2022) to Aurora (2024)---spanning single-variable forecasting to multi-task, multi-domain foundation models---took fewer than three years.
+If the trajectory of language and vision foundation models is any guide, the next phase will bring consolidation around a small number of dominant architectures, the emergence of standardized benchmarks and evaluation protocols, and the first industrial deployments that demonstrably replace legacy simulation workflows.
+The scientific surrogate community stands at an inflection point, and the choices made now regarding data sharing, evaluation standards, and the integration of physical knowledge into learned models will determine whether foundation models fulfill their transformative promise.
