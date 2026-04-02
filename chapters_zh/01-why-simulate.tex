@@ -1,4 +1,118 @@
 \section{為什麼要模擬？}
 \label{sec:why-simulate}
 
-% 待撰寫
+流體無處不在——空氣繞過建築物、冷卻氣流穿越伺服器機架、血液流經人工瓣膜。要預測這些流體的行為，工程師仰賴的核心工具是計算流體力學（Computational Fluid Dynamics, CFD）。然而，CFD 模擬的計算成本極其高昂：一次中等複雜度的模擬可能需要數小時甚至數天。當工程師面對的不是單一模擬，而是數百甚至數千次模擬需求時，傳統的 CFD 工作流便成為瓶頸。本章從流體力學的基本方程式出發，說明 CFD 為何如此昂貴，進而引出替代模型（surrogate model）的核心動機。
+
+
+\subsection{流體力學與 Navier--Stokes 方程式}
+\label{sec:ns-equations}
+
+流體的運動由 Navier--Stokes 方程式（Navier--Stokes equations）所描述，這組偏微分方程式表達了質量守恆（conservation of mass）、動量守恆（conservation of momentum）與能量守恆（conservation of energy）三大基本定律。對於不可壓縮（incompressible）牛頓流體，其形式可寫為：
+
+\paragraph{連續方程式（Continuity equation）。}
+質量守恆要求速度場的散度為零：
+\begin{equation}
+\nabla \cdot \mathbf{u} = 0
+\label{eq:continuity}
+\end{equation}
+其中 $\mathbf{u}$ 為速度向量場。
+
+\paragraph{動量方程式（Momentum equation）。}
+\begin{equation}
+\frac{\partial \mathbf{u}}{\partial t}
++ (\mathbf{u} \cdot \nabla)\mathbf{u}
+= -\frac{1}{\rho}\nabla p
++ \nu \nabla^2 \mathbf{u}
++ \mathbf{f}
+\label{eq:momentum}
+\end{equation}
+其中 $\rho$ 為密度、$p$ 為壓力、$\nu$ 為運動黏度（kinematic viscosity）、$\mathbf{f}$ 為外力項。
+
+方程式~\eqref{eq:momentum} 左側的 $(\mathbf{u} \cdot \nabla)\mathbf{u}$ 即為非線性對流項（nonlinear advection term），正是它使得 Navier--Stokes 方程式極其難以求解。這個非線性帶來三個根本性困難：
+\begin{enumerate}[leftmargin=2em]
+  \item \textbf{速度與壓力耦合}：壓力場沒有獨立的演化方程，必須透過連續方程式~\eqref{eq:continuity} 作為約束，與速度場聯立求解。
+  \item \textbf{紊流的多尺度特性}：當雷諾數（Reynolds number）足夠高時，流場中會出現從大尺度渦旋到 Kolmogorov 微尺度的連續渦旋級串（energy cascade），跨越的空間尺度範圍可達數個數量級。
+  \item \textbf{無一般解析解}：除了少數極度簡化的特殊情形（如 Couette 流、Poiseuille 流），Navier--Stokes 方程式不存在一般性的封閉解析解（closed-form analytical solution）。事實上，其三維情形下解的存在性與光滑性至今仍是 Clay 數學研究所的千禧年問題之一。
+\end{enumerate}
+
+既然無法用紙筆求解，就必須仰賴數值方法——這正是 CFD 的起點~\cite{Ferziger2020}。
+
+
+\subsection{CFD：把方程式變成可計算的}
+\label{sec:cfd-basics}
+
+CFD 的核心思想是將連續的偏微分方程式離散化（discretization），轉化為電腦可以逐步求解的代數方程組。主要的離散化方法包括~\cite{Versteeg2007}：
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{有限體積法}（Finite Volume Method, FVM）：將計算域切分為大量控制體積（control volume），在每個控制體積上對守恆方程式做積分，確保通量守恆。FVM 是工程 CFD 中最廣泛使用的方法，OpenFOAM、ANSYS Fluent 等主流求解器均採用此法。
+  \item \textbf{有限元素法}（Finite Element Method, FEM）：以基函數（basis function）的線性組合近似解，透過加權殘差法（weighted residual method）建立方程組。FEM 在結構力學領域尤為強大，也常用於流固耦合問題。
+  \item \textbf{譜方法}（Spectral method）：將解展開為全域基函數（如 Fourier 級數），在頻域中求解。譜方法對光滑問題有指數收斂速率，是直接數值模擬（Direct Numerical Simulation, DNS）的常用工具。
+\end{itemize}
+
+無論採用何種方法，計算域都必須被劃分為網格（mesh）：結構化或非結構化的離散單元。方程式在每個網格單元（或節點）上被逐一求解，再透過迭代使全域收斂。
+
+CFD 的計算成本取決於多個因素的乘積：
+\begin{equation}
+\text{成本} \;\propto\; \underbrace{N_{\text{cells}}}_{\text{網格數量}}
+\times \underbrace{N_{\text{timesteps}}}_{\text{時間步數}}
+\times \underbrace{N_{\text{iter}}}_{\text{非線性迭代}}
+\times \underbrace{C_{\text{turb}}}_{\text{紊流模型}}
+\label{eq:cfd-cost}
+\end{equation}
+
+\begin{itemize}[leftmargin=2em]
+  \item 一次中等複雜度的雷諾平均 Navier--Stokes（Reynolds-Averaged Navier--Stokes, RANS）穩態模擬，在高效能計算（HPC）叢集上通常需要數小時。
+  \item 大渦模擬（Large Eddy Simulation, LES）需要更細的網格與時間步長，計算時間往往以天計。
+  \item 直接數值模擬（DNS）解析所有紊流尺度，所需網格數隨 $Re^{9/4}$ 增長，即使是中等雷諾數的問題也可能耗費數週的超級電腦時間。
+\end{itemize}
+
+OpenFOAM 作為使用最廣泛的開源 CFD 求解器，讓研究者與工程師無需商業授權即可進行高保真度的流場模擬，也因此成為生成深度學習訓練資料的重要工具——這一點將在後續章節反覆出現。
+
+\begin{practitioner}
+\textbf{資料中心熱管理：為什麼溫度場預測是關鍵}
+
+隨著 AI 工作負載的爆發性成長，資料中心的功率密度持續攀升。以 NVIDIA GB200 NVL72 為例，單一機架的散熱功率已超過 120\,kW，遠超傳統伺服器機架的 10--20\,kW。在這樣的高密度環境下，精確的熱管理不僅關乎效能，更關乎硬體壽命與可靠性。
+
+工程師通常採用熱通道封閉（hot-aisle containment）設計，並使用 CFD 模擬來預測機房內的溫度場分佈。然而，一次 OpenFOAM 穩態熱模擬（steady-state conjugate heat transfer）即需要數小時的 HPC 計算時間。若要比較 40 種不同的機櫃配置——不同的機架排列、地板格柵位置、冷卻出風口角度——就需要 40 次獨立模擬，累計數十甚至上百小時的計算量。這在快節奏的資料中心設計週期中幾乎不可行。
+\end{practitioner}
+
+
+\subsection{當工程師需要的不是一次模擬，而是一千次}
+\label{sec:thousand-simulations}
+
+單次 CFD 模擬雖然昂貴，但尚在工程實踐的可承受範圍內。真正的瓶頸出現在需要大量重複模擬的應用場景：
+
+\paragraph{設計最佳化（Design optimization）。}
+一輛汽車的外型設計可能涉及數十個幾何參數——後視鏡角度、車頂弧度、底盤離地高度。要從設計空間中找到風阻最低的組合，工程師需要評估數百甚至數千個候選設計，每一個都需要一次完整的 CFD 模擬。
+
+\paragraph{不確定性量化（Uncertainty Quantification, UQ）。}
+真實世界的邊界條件——進口速度、材料參數、幾何公差——都帶有不確定性。要量化這些不確定性對輸出的影響，需要在參數空間中進行取樣（如 Monte Carlo 方法），往往需要數千次正向求解（forward solve）。
+
+\paragraph{即時監控與控制（Real-time monitoring and control）。}
+在工業過程控制中，決策必須在毫秒到秒的時間尺度內完成。CFD 模擬動輒數小時的求解時間，根本無法滿足即時性的要求。
+
+\paragraph{數位孿生（Digital twin）。}
+數位孿生是物理系統的虛擬副本，需要與真實系統即時同步。這意味著模型必須在感測器回傳資料的時間尺度內完成預測——通常是秒級甚至更快——同時維持足夠的物理保真度。
+
+這些需求共同指向一個解決思路：能否用已有的 CFD 模擬資料，訓練一個計算成本遠低於原始求解器的替代模型（surrogate model），在需要時快速查詢、取代完整的 CFD 模擬？
+
+一個好的 surrogate model 需要滿足三個條件：
+\begin{enumerate}[leftmargin=2em]
+  \item \textbf{快速推論}（fast inference）：推論時間比原始 CFD 快數個數量級，理想情況下達到毫秒級。
+  \item \textbf{可接受的精度}（acceptable accuracy）：在工程關注的物理量（如阻力係數、最高溫度、壓降）上，誤差在應用可容忍的範圍內。
+  \item \textbf{泛化能力}（generalization）：能夠對訓練集中未曾出現的輸入條件——新的幾何形狀、新的邊界條件——做出合理的預測。
+\end{enumerate}
+
+本綜述的核心主題，正是追溯深度學習如何一步步滿足這三個條件，從最早的線性降階方法，到當今的基礎模型（foundation model）。
+
+\begin{practitioner}
+\textbf{NVIDIA DSX Blueprint 數位孿生願景}
+
+NVIDIA 的資料中心數位孿生方案展示了 surrogate model 的兩個關鍵應用場景：
+
+\emph{設計階段}——工程師可以即時比較不同佈局的熱行為：調整機架排列、改變冷卻系統參數，在數秒內看到溫度場的變化，而非等待數小時的 CFD 收斂。這讓互動式的「假如（what-if）」探索成為可能。
+
+\emph{營運階段}——透過感測器資料驅動的即時推論，系統可以持續監控溫度場，在異常發生的當下（而非事後）發出警報。當某台伺服器突然升溫，數位孿生能在秒級時間內預測熱擴散的範圍與影響。
+
+無論是設計階段的快速迭代還是營運階段的即時監控，背後都需要一個推論速度達到毫秒級的模型——這正是 surrogate model 存在的理由。後續章節將逐步展開，從傳統降階方法到深度學習，探討如何建構這樣的模型。
+\end{practitioner}
