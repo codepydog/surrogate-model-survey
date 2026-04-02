@@ -140,35 +140,29 @@
 </head>
 <body>
   <div class="header">
-    <h1>A Survey of Surrogate Modeling:<br>From Classical Response Surfaces to Neural Operators and Foundation Models</h1>
-    <p>代理模型綜述：從經典響應曲面到神經算子與基礎模型</p>
+    <h1>深度學習取代 CFD 模擬<br>從降階模型到基礎模型的技術演進</h1>
+    <p>Deep Learning for CFD Surrogate Modeling: From Reduced-Order Models to Foundation Models</p>
   </div>
 
   <div class="container">
-    <div class="lang-switch">
-      <a class="lang-btn active" id="btn-zh" onclick="switchLang('zh')">繁體中文</a>
-      <a class="lang-btn" id="btn-en" onclick="switchLang('en')">English</a>
-    </div>
-
     <div class="pdf-viewer">
       <iframe id="pdf-frame" src="survey-zh.pdf"></iframe>
     </div>
 
     <div class="download-row">
       <a class="download-btn" href="survey-zh.pdf" download>PDF 繁體中文版</a>
-      <a class="download-btn" href="survey-en.pdf" download>PDF English</a>
     </div>
 
     <div class="info">
       <h3>About This Survey</h3>
       <p>
-        This survey traces the complete evolution of surrogate modeling for PDE-governed systems,
-        from Box & Wilson's 1951 response surfaces through Physics-Informed Neural Networks,
-        Neural Operators (FNO, DeepONet), to the latest Foundation Models (DPOT, Aurora, GenCast).
+        以「問題→解法→新問題」的螺旋敘事，追溯深度學習如何取代 CFD 求解器。
+        以 NVIDIA PhysicsNeMo 資料中心熱模擬為案例，從 POD 降階模型到 U-Net，
+        再到 FNO、GNN、Transformer，直至最新的 Foundation Models。
       </p>
       <div class="stats">
         <div class="stat">
-          <div class="stat-num">72</div>
+          <div class="stat-num">57</div>
           <div class="stat-label">Papers Cited</div>
         </div>
         <div class="stat">
@@ -176,7 +170,7 @@
           <div class="stat-label">Eras Covered</div>
         </div>
         <div class="stat">
-          <div class="stat-num">1951-2026</div>
+          <div class="stat-num">1987-2025</div>
           <div class="stat-label">Time Span</div>
         </div>
       </div>
@@ -187,21 +181,5 @@
     Built with LaTeX &middot; <a href="https://github.com/codepydog/surrogate-model-survey" style="color:#4a90d9">Source on GitHub</a>
   </div>
 
-  <script>
-    function switchLang(lang) {
-      const frame = document.getElementById('pdf-frame');
-      const btnZh = document.getElementById('btn-zh');
-      const btnEn = document.getElementById('btn-en');
-      if (lang === 'zh') {
-        frame.src = 'survey-zh.pdf';
-        btnZh.classList.add('active');
-        btnEn.classList.remove('active');
-      } else {
-        frame.src = 'survey-en.pdf';
-        btnEn.classList.add('active');
-        btnZh.classList.remove('active');
-      }
-    }
-  </script>
 </body>
 </html>

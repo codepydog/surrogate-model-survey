@@ -1,0 +1,80 @@
+\contentsline {section}{\numberline {1}為什麼要模擬？}{3}{section.1}%
+\contentsline {subsection}{\numberline {1.1}流體力學與 Navier--Stokes 方程式}{3}{subsection.1.1}%
+\contentsline {paragraph}{連續方程式（Continuity equation）。}{3}{section*.2}%
+\contentsline {paragraph}{動量方程式（Momentum equation）。}{3}{section*.3}%
+\contentsline {subsection}{\numberline {1.2}CFD：把方程式變成可計算的}{3}{subsection.1.2}%
+\contentsline {subsection}{\numberline {1.3}當工程師需要的不是一次模擬，而是一千次}{4}{subsection.1.3}%
+\contentsline {paragraph}{設計最佳化（Design optimization）。}{4}{section*.4}%
+\contentsline {paragraph}{不確定性量化（Uncertainty Quantification, UQ）。}{4}{section*.5}%
+\contentsline {paragraph}{即時監控與控制（Real-time monitoring and control）。}{4}{section*.6}%
+\contentsline {paragraph}{數位孿生（Digital twin）。}{5}{section*.7}%
+\contentsline {section}{\numberline {2}傳統降階方法：用數學壓縮物理}{6}{section.2}%
+\contentsline {subsection}{\numberline {2.1}Proper Orthogonal Decomposition：找到流場的主旋律}{6}{subsection.2.1}%
+\contentsline {subsection}{\numberline {2.2}從 POD 到可預測的 Surrogate}{6}{subsection.2.2}%
+\contentsline {subsection}{\numberline {2.3}黃金年代與意外的反擊}{7}{subsection.2.3}%
+\contentsline {subsection}{\numberline {2.4}為什麼傳統方法開始力不從心}{7}{subsection.2.4}%
+\contentsline {section}{\numberline {3}深度學習進入物理模擬}{9}{section.3}%
+\contentsline {subsection}{\numberline {3.1}當 CNN 遇見流場}{9}{subsection.3.1}%
+\contentsline {subsection}{\numberline {3.2}U-Net：場到場映射的完美結構}{9}{subsection.3.2}%
+\contentsline {subsection}{\numberline {3.3}輸入表示的設計空間}{10}{subsection.3.3}%
+\contentsline {subsection}{\numberline {3.4}Physics-Informed Training：用物理定律補充資料}{11}{subsection.3.4}%
+\contentsline {subsection}{\numberline {3.5}U-Net 的局限：通往下一章的橋樑}{12}{subsection.3.5}%
+\contentsline {section}{\numberline {4}突破規則網格的限制}{13}{section.4}%
+\contentsline {subsection}{\numberline {4.1}U-Net 的天花板}{13}{subsection.4.1}%
+\contentsline {subsection}{\numberline {4.2}頻域路線：Fourier Neural Operator}{13}{subsection.4.2}%
+\contentsline {subsubsection}{\numberline {4.2.1}算子學習的概念}{13}{subsubsection.4.2.1}%
+\contentsline {subsubsection}{\numberline {4.2.2}FNO：卷積定理的妙用}{13}{subsubsection.4.2.2}%
+\contentsline {subsubsection}{\numberline {4.2.3}FNO 家族的擴展}{14}{subsubsection.4.2.3}%
+\contentsline {subsubsection}{\numberline {4.2.4}FNO vs.\ U-Net：何時選誰？}{14}{subsubsection.4.2.4}%
+\contentsline {subsection}{\numberline {4.3}圖網路路線：直接在 mesh 上學習}{14}{subsection.4.3}%
+\contentsline {subsubsection}{\numberline {4.3.1}從粒子到 mesh}{14}{subsubsection.4.3.1}%
+\contentsline {subsubsection}{\numberline {4.3.2}GraphCast：圖網路的行星級驗證}{15}{subsubsection.4.3.2}%
+\contentsline {subsubsection}{\numberline {4.3.3}GNN 的長短}{15}{subsubsection.4.3.3}%
+\contentsline {subsection}{\numberline {4.4}注意力路線：Transformer 做算子學習}{15}{subsection.4.4}%
+\contentsline {subsection}{\numberline {4.5}點雲與混合路線}{16}{subsection.4.5}%
+\contentsline {subsection}{\numberline {4.6}誰贏了？Benchmarks 的啟示}{16}{subsection.4.6}%
+\contentsline {section}{\numberline {5}從單任務到基礎模型}{19}{section.5}%
+\contentsline {subsection}{\numberline {5.1}所有方法的共同限制}{19}{subsection.5.1}%
+\contentsline {subsection}{\numberline {5.2}預訓練 PDE 求解器}{19}{subsection.5.2}%
+\contentsline {paragraph}{DPOT：去噪預訓練算子 Transformer。}{19}{section*.8}%
+\contentsline {paragraph}{Poseidon：多尺度算子 Transformer。}{19}{section*.9}%
+\contentsline {paragraph}{CoDA-NO：沿輸出通道的注意力。}{19}{section*.10}%
+\contentsline {paragraph}{Scaling laws：規模定律的實證。}{20}{section*.11}%
+\contentsline {paragraph}{MPP：多物理預訓練。}{20}{section*.12}%
+\contentsline {paragraph}{The Well：15TB 的物理模擬資料集。}{20}{section*.13}%
+\contentsline {subsection}{\numberline {5.3}擴散模型做物理場 Surrogate}{20}{subsection.5.3}%
+\contentsline {paragraph}{DiffusionPDE：係數與解的聯合分佈。}{20}{section*.14}%
+\contentsline {paragraph}{CorrDiff：大氣降尺度。}{21}{section*.15}%
+\contentsline {paragraph}{GenCast：擴散集合天氣預報。}{21}{section*.16}%
+\contentsline {paragraph}{為什麼擴散模型適合物理場？}{21}{section*.17}%
+\contentsline {subsection}{\numberline {5.4}天氣預報：CFD Surrogate 的 ImageNet Moment}{21}{subsection.5.4}%
+\contentsline {paragraph}{從 FourCastNet 到 GenCast 的快速演進。}{21}{section*.18}%
+\contentsline {paragraph}{NeuralGCM：混合 ML+物理。}{21}{section*.19}%
+\contentsline {paragraph}{Aurora：大氣基礎模型。}{21}{section*.20}%
+\contentsline {paragraph}{對 CFD 代理模型的啟示。}{21}{section*.21}%
+\contentsline {subsection}{\numberline {5.5}最新前沿}{22}{subsection.5.5}%
+\contentsline {paragraph}{PhysiX：物理模擬的 next-token prediction。}{22}{section*.22}%
+\contentsline {paragraph}{Walrus：流體專用基礎模型。}{22}{section*.23}%
+\contentsline {paragraph}{Universal Physics Transformers：統一骨幹。}{22}{section*.24}%
+\contentsline {paragraph}{Latent Neural Operator：物理交叉注意力。}{22}{section*.25}%
+\contentsline {paragraph}{Bayesian Neural Operators：原理性的不確定性量化。}{22}{section*.26}%
+\contentsline {paragraph}{收斂趨勢。}{22}{section*.27}%
+\contentsline {section}{\numberline {6}比較、選型與展望}{24}{section.6}%
+\contentsline {subsection}{\numberline {6.1}統一比較表}{24}{subsection.6.1}%
+\contentsline {paragraph}{趨勢一：資料需求隨架構複雜度增長。}{25}{section*.28}%
+\contentsline {paragraph}{趨勢二：推論加速隨架構先進度提升。}{25}{section*.29}%
+\contentsline {paragraph}{趨勢三：物理整合呈現 U 形分佈。}{25}{section*.30}%
+\contentsline {subsection}{\numberline {6.2}選型指南}{26}{subsection.6.2}%
+\contentsline {subsection}{\numberline {6.3}Open Challenges}{27}{subsection.6.3}%
+\contentsline {paragraph}{1. Out-of-distribution 泛化。}{27}{section*.31}%
+\contentsline {paragraph}{2. 不確定性量化。}{27}{section*.32}%
+\contentsline {paragraph}{3. 暫態模擬與誤差累積。}{27}{section*.33}%
+\contentsline {paragraph}{4. 多物理場耦合。}{27}{section*.34}%
+\contentsline {paragraph}{5. 資料效率 vs 模型規模的張力。}{27}{section*.35}%
+\contentsline {paragraph}{6. 工業驗證與信任。}{28}{section*.36}%
+\contentsline {subsection}{\numberline {6.4}未來方向與結語}{28}{subsection.6.4}%
+\contentsline {paragraph}{Foundation models for engineering CFD。}{28}{section*.37}%
+\contentsline {paragraph}{即時數位孿生。}{28}{section*.38}%
+\contentsline {paragraph}{Hybrid simulation：DL + 傳統求解器。}{28}{section*.39}%
+\contentsline {paragraph}{開放生態。}{29}{section*.40}%
+\contentsline {section}{參考文獻}{30}{section*.41}%
