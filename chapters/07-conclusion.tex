@@ -1,6 +1,95 @@
 \section{Conclusion and Future Directions}
 \label{sec:conclusion}
 
-% TODO: Write conclusion
-% - Open challenges: OOD, UQ, multi-scale
-% - Future directions
+\subsection{Summary of the Arc}
+
+This survey has traced the evolution of surrogate modeling for PDE-governed systems across four eras spanning seventy-five years.
+The journey began with classical statistical methods---response surface methodology~\cite{Box1951}, Kriging~\cite{Matheron1963, Sacks1989}, radial basis functions~\cite{Hardy1971}, and polynomial chaos expansions~\cite{Xiu2002}---which established the foundational principle that a cheap approximation, fitted to a small number of expensive simulation evaluations, could dramatically accelerate engineering design and analysis.
+These methods treated simulators as black-box functions mapping finite-dimensional inputs to outputs, and they remain effective in low-dimensional settings today.
+
+The second era embedded known physics directly into neural network training.
+Physics-informed neural networks~\cite{Raissi2019} demonstrated that PDE residuals could serve as unsupervised loss terms, enabling solution of forward and inverse problems with minimal labeled data.
+Yet PINNs remained tied to individual PDE instances, requiring retraining whenever problem parameters changed.
+
+Neural operators~\cite{Li2021fno, Lu2021} resolved this limitation by learning mappings between infinite-dimensional function spaces.
+A single trained Fourier Neural Operator or DeepONet could generalize across entire families of PDEs---varying initial conditions, boundary conditions, or forcing terms---representing a qualitative leap in surrogate generality.
+Graph-based, transformer-based, and geometry-adaptive variants rapidly expanded the applicability of operator learning to irregular domains and complex geometries.
+
+The most recent era brings the foundation model paradigm to scientific computing.
+Models such as DPOT~\cite{Hao2024}, Aurora~\cite{Bodnar2024}, PhysiX~\cite{Nguyen2025physix}, and Walrus~\cite{McCabe2025walrus} are pre-trained on heterogeneous multi-physics datasets and can be fine-tuned for downstream tasks with modest additional data.
+Weather forecasting has served as a proving ground, with GraphCast~\cite{Lam2023} and GenCast~\cite{Price2024} matching or surpassing operational numerical weather prediction at a fraction of the cost.
+
+Each era addressed fundamental limitations of the previous one: PINNs injected physics where classical methods could not; neural operators replaced instance-specific training with family-level generalization; and foundation models extended that generalization across physics domains.
+The pace of progress is accelerating---the distance from Kriging to PINNs was measured in decades, while the leap from neural operators to foundation models took fewer than five years.
+
+\subsection{Open Challenges}
+\label{sec:conclusion:challenges}
+
+Despite the remarkable advances surveyed in this paper, several fundamental challenges remain unresolved.
+
+\paragraph{Out-of-distribution generalization.}
+Neural surrogates, including foundation models, can fail silently when queried on physical regimes not represented in their training data.
+Unlike numerical solvers, which may diverge or produce obviously unphysical results when pushed beyond their validity, learned models may return confident yet incorrect predictions.
+Developing principled methods to detect and flag out-of-distribution inputs is critical for the safe deployment of surrogate models in consequential applications.
+
+\paragraph{Uncertainty quantification.}
+Classical surrogates such as Gaussian processes provide calibrated posterior uncertainties by construction.
+Most neural operator architectures, however, produce only point estimates.
+While probabilistic extensions exist---including ensemble methods, Bayesian neural operators, and diffusion-based approaches such as GenCast~\cite{Price2024}---calibrated, computationally efficient uncertainty quantification for large-scale neural surrogates remains an open problem.
+
+\paragraph{Multi-scale coupling.}
+Many engineering and scientific problems involve coupled phenomena spanning molecular, mesoscopic, and macroscopic scales.
+Current surrogate approaches typically operate at a single scale.
+Building surrogates that faithfully capture cross-scale interactions---for example, linking molecular dynamics to continuum mechanics---is a largely unsolved challenge that will require both architectural innovations and new training strategies.
+
+\paragraph{Data efficiency.}
+Foundation models derive their power from large and diverse training corpora, yet high-fidelity simulation data is expensive to generate.
+The tension between the data appetite of modern architectures and the cost of producing training data creates a practical bottleneck.
+Active learning, multi-fidelity training, and physics-informed pre-training offer partial remedies, but the question of how to train expressive surrogates from limited simulation budgets remains pressing.
+
+\paragraph{Interpretability and trust.}
+The black-box nature of deep learning surrogates limits their adoption in safety-critical domains such as nuclear engineering, aerospace certification, and clinical decision support.
+Practitioners and regulators require not only accurate predictions but also mechanistic understanding of \emph{why} a model produces a given output.
+Progress on interpretability---whether through attention visualization, symbolic regression, or physics-constrained architectures that encode known conservation laws---will be essential for building trust.
+
+\subsection{Future Directions}
+\label{sec:conclusion:future}
+
+Looking ahead, several research directions appear particularly promising.
+
+\paragraph{Scaling laws for scientific surrogates.}
+Large language models exhibit predictable scaling laws relating model size, data volume, and performance.
+Whether analogous scaling laws govern scientific surrogate models is an open and consequential question.
+If such laws exist, they would provide a principled basis for allocating computational resources between data generation and model training.
+Early evidence from weather foundation models and multi-physics pre-training is encouraging but far from conclusive.
+
+\paragraph{Real-time digital twins.}
+The combination of fast neural surrogates with streaming sensor data promises to enable \emph{real-time digital twins}: live virtual replicas that continuously assimilate observations and provide predictive guidance.
+Applications range from structural health monitoring of bridges and aircraft to real-time optimization of chemical processes and power grids.
+Realizing this vision will require surrogates that are not only fast and accurate but also robust to noisy, incomplete, and out-of-distribution observations.
+
+\paragraph{Hybrid simulation.}
+Rather than replacing traditional solvers entirely, neural surrogates can be embedded within them---serving as learned preconditioners, subgrid-scale models, or coarse-grained time steppers.
+Such hybrid approaches combine the interpretability and conservation guarantees of classical numerics with the speed of learned components.
+The NeuralGCM framework for climate modeling~\cite{Kochkov2024} exemplifies this strategy, and we expect hybrid architectures to proliferate across application domains.
+
+\paragraph{Democratization of simulation.}
+Pre-trained foundation models have the potential to dramatically lower the barrier to entry for computational science.
+Just as pre-trained language models enabled non-experts to build sophisticated NLP applications, pre-trained scientific surrogates could allow engineers and scientists without deep expertise in numerical methods to obtain useful simulation results through fine-tuning or even zero-shot inference.
+Open model weights, standardized benchmarks~\cite{Takamoto2023, Herde2024}, and accessible software frameworks will be key enablers.
+
+\paragraph{Cross-domain transfer.}
+A tantalizing question is whether representations learned in one physical domain can transfer to another.
+Can a model pre-trained on weather data improve performance on computational fluid dynamics tasks?
+Can molecular dynamics surrogates share representations with continuum mechanics models?
+Early multi-physics foundation models~\cite{Hao2024, McCabe2025walrus} suggest that cross-domain transfer is possible, but the conditions under which it succeeds---and the limits beyond which it fails---remain poorly understood.
+
+\subsection{Closing Remarks}
+
+The field of surrogate modeling stands at an inflection point.
+In less than a decade, the community has progressed from single-instance physics-informed networks to multi-physics foundation models that generalize across equations, geometries, and resolutions.
+The convergence of the foundation model paradigm---large-scale pre-training, transfer learning, and in-context adaptation---with physics-informed architectural priors promises a future in which high-fidelity simulation is accessible at interactive speeds and at a fraction of today's computational cost.
+
+Realizing this promise will require sustained progress on the open challenges identified above: robust out-of-distribution detection, calibrated uncertainty quantification, efficient multi-scale coupling, and interpretable model design.
+It will also demand closer collaboration between the machine learning, applied mathematics, and domain science communities---each of which brings indispensable expertise.
+If the pace of the past seven years is any guide, the next era of surrogate modeling will be as transformative as the ones that preceded it.
