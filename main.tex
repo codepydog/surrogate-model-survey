@@ -1,0 +1,30 @@
+\documentclass[11pt, a4paper]{article}
+
+\input{preamble}
+
+\title{A Survey of Surrogate Modeling: From Classical Response Surfaces to Neural Operators and Foundation Models}
+\author{Survey Notes --- Draft}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Surrogate models---computationally cheap approximations of expensive simulations---have evolved from polynomial response surfaces in the 1950s to neural operators and foundation models capable of solving families of partial differential equations in real time. This survey traces the full arc of that evolution, organizing methods into four eras: classical statistical surrogates (1951--2010s), physics-informed neural networks (2017--2021), neural operators (2019--2024), and foundation models for science (2023--2026). We provide a unified taxonomy along four axes---input representation, architecture, physics integration, and generalization scope---and a comprehensive comparison of accuracy, speed, data efficiency, and applicability. The survey covers approximately 70--80 key publications and aims to give practitioners a clear map for selecting the right surrogate approach for their problem.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+\include{chapters/01-introduction}
+\include{chapters/02-classical-methods}
+\include{chapters/03-physics-informed}
+\include{chapters/04-neural-operators}
+\include{chapters/05-foundation-models}
+\include{chapters/06-taxonomy-comparison}
+\include{chapters/07-conclusion}
+
+\printbibliography[heading=bibintoc, title={References}]
+
+\end{document}
