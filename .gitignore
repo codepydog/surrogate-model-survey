@@ -15,4 +15,6 @@
 *.snm
 *.vrb
 *.pdf
+!main.pdf
+!main_zh.pdf
 .DS_Store
