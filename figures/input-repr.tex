@@ -1,0 +1,156 @@
+\begin{figure}[tb]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  every node/.style={font=\small},
+  sublabel/.style={font=\small\bfseries, anchor=north, yshift=-2pt},
+]
+
+% =====================================================================
+% Helper: draw a 6x6 grid with a circular obstacle (radius ~1.2 cells)
+% Grid occupies 0..5, 0..5; circle centred at (2.5, 2.5)
+% =====================================================================
+\def\cellsize{0.72}
+\def\gridW{6}
+\def\gridH{6}
+\def\circX{2.5}
+\def\circY{2.5}
+\def\circR{1.3}
+\def\xoff{0}            % horizontal offset for each sub-figure
+
+% ==========================  (a) Direct Coordinates  =================
+\begin{scope}[shift={(0,0)}]
+  % grid lines
+  \draw[gray!40, thin] (0,0) grid[step=\cellsize] ({\gridW*\cellsize},{\gridH*\cellsize});
+  % circle
+  \draw[NavyBlue, very thick] ({\circX*\cellsize},{\circY*\cellsize}) circle ({\circR*\cellsize});
+  % coordinate labels at select cells
+  \foreach \i/\j in {0/5, 2/5, 4/5, 0/3, 4/3, 0/1, 2/1, 4/1} {
+    \node[font=\tiny, NavyBlue] at ({(\i+0.5)*\cellsize},{(\j+0.5)*\cellsize})
+      {$(\i,\j)$};
+  }
+  % sub-caption
+  \node[sublabel] at ({3*\cellsize}, -0.2) {(a) 直接座標};
+\end{scope}
+
+% ==========================  (b) Binary Mask  ========================
+\begin{scope}[shift={({7*\cellsize},0)}]
+  % filled cells
+  \foreach \i in {0,...,5} {
+    \foreach \j in {0,...,5} {
+      % compute squared distance from cell centre to circle centre
+      \pgfmathsetmacro{\dx}{\i+0.5-\circX}
+      \pgfmathsetmacro{\dy}{\j+0.5-\circY}
+      \pgfmathsetmacro{\dist}{sqrt(\dx*\dx+\dy*\dy)}
+      \pgfmathparse{\dist < \circR ? 1 : 0}
+      \ifdim\pgfmathresult pt>0.5pt
+        % solid cell
+        \fill[gray!60] ({\i*\cellsize},{\j*\cellsize}) rectangle ({(\i+1)*\cellsize},{(\j+1)*\cellsize});
+        \node[font=\tiny\bfseries, white] at ({(\i+0.5)*\cellsize},{(\j+0.5)*\cellsize}) {0};
+      \else
+        % fluid cell
+        \node[font=\tiny, BurntOrange] at ({(\i+0.5)*\cellsize},{(\j+0.5)*\cellsize}) {1};
+      \fi
+    }
+  }
+  % grid lines on top
+  \draw[gray!40, thin] (0,0) grid[step=\cellsize] ({\gridW*\cellsize},{\gridH*\cellsize});
+  % circle outline
+  \draw[BurntOrange, very thick] ({\circX*\cellsize},{\circY*\cellsize}) circle ({\circR*\cellsize});
+  % sub-caption
+  \node[sublabel] at ({3*\cellsize}, -0.2) {(b) 二值遮罩};
+\end{scope}
+
+% ==========================  (c) SDF  ================================
+\begin{scope}[shift={({14*\cellsize},0)}]
+  \foreach \i in {0,...,5} {
+    \foreach \j in {0,...,5} {
+      \pgfmathsetmacro{\dx}{\i+0.5-\circX}
+      \pgfmathsetmacro{\dy}{\j+0.5-\circY}
+      \pgfmathsetmacro{\dist}{sqrt(\dx*\dx+\dy*\dy)}
+      % signed distance: positive outside, negative inside
+      \pgfmathsetmacro{\sd}{\dist - \circR}
+      % colour mapping: negative → red, zero → white, positive → blue
+      \pgfmathparse{\sd < 0 ? 1 : 0}
+      \ifdim\pgfmathresult pt>0.5pt
+        % inside solid: red intensity proportional to |sd|
+        \pgfmathsetmacro{\intensity}{min(100, -\sd/\circR*100)}
+        \fill[BrickRed!\intensity!white] ({\i*\cellsize},{\j*\cellsize}) rectangle ({(\i+1)*\cellsize},{(\j+1)*\cellsize});
+      \else
+        % outside (fluid): green/blue intensity proportional to sd
+        \pgfmathsetmacro{\intensity}{min(100, \sd/3*100)}
+        \fill[ForestGreen!\intensity!white] ({\i*\cellsize},{\j*\cellsize}) rectangle ({(\i+1)*\cellsize},{(\j+1)*\cellsize});
+      \fi
+      % numeric label
+      \pgfmathsetmacro{\sdround}{round(\sd*10)/10}
+      \node[font=\tiny] at ({(\i+0.5)*\cellsize},{(\j+0.5)*\cellsize})
+        {\pgfmathprintnumber[fixed, precision=1]{\sdround}};
+    }
+  }
+  % grid lines on top
+  \draw[gray!40, thin] (0,0) grid[step=\cellsize] ({\gridW*\cellsize},{\gridH*\cellsize});
+  % circle outline
+  \draw[ForestGreen, very thick] ({\circX*\cellsize},{\circY*\cellsize}) circle ({\circR*\cellsize});
+  % sub-caption
+  \node[sublabel] at ({3*\cellsize}, -0.2) {(c) 符號距離場 (SDF)};
+\end{scope}
+
+% ==========================  (d) Mesh / Graph  =======================
+\begin{scope}[shift={({21*\cellsize},0)}]
+  % bounding box
+  \draw[gray!40, thin] (0,0) rectangle ({\gridW*\cellsize},{\gridH*\cellsize});
+  % circle (filled light gray)
+  \fill[gray!20] ({\circX*\cellsize},{\circY*\cellsize}) circle ({\circR*\cellsize});
+  \draw[BrickRed, very thick] ({\circX*\cellsize},{\circY*\cellsize}) circle ({\circR*\cellsize});
+
+  % Unstructured mesh nodes — boundary nodes on circle
+  \foreach \angle/\name in {0/b0, 45/b1, 90/b2, 135/b3, 180/b4, 225/b5, 270/b6, 315/b7} {
+    \coordinate (\name) at ({(\circX+\circR*cos(\angle))*\cellsize},{(\circY+\circR*sin(\angle))*\cellsize});
+  }
+  % outer nodes (irregular positions in fluid region)
+  \coordinate (o0) at ({0.3*\cellsize},{0.4*\cellsize});
+  \coordinate (o1) at ({2.5*\cellsize},{0.3*\cellsize});
+  \coordinate (o2) at ({4.8*\cellsize},{0.5*\cellsize});
+  \coordinate (o3) at ({5.4*\cellsize},{2.5*\cellsize});
+  \coordinate (o4) at ({4.9*\cellsize},{4.8*\cellsize});
+  \coordinate (o5) at ({2.5*\cellsize},{5.5*\cellsize});
+  \coordinate (o6) at ({0.3*\cellsize},{4.6*\cellsize});
+  \coordinate (o7) at ({0.2*\cellsize},{2.4*\cellsize});
+  % mid-layer nodes
+  \coordinate (m0) at ({0.6*\cellsize},{1.2*\cellsize});
+  \coordinate (m1) at ({4.2*\cellsize},{1.0*\cellsize});
+  \coordinate (m2) at ({4.5*\cellsize},{3.8*\cellsize});
+  \coordinate (m3) at ({1.0*\cellsize},{4.0*\cellsize});
+
+  % edges (triangulation-like)
+  \foreach \a/\b in {
+    b0/b1, b1/b2, b2/b3, b3/b4, b4/b5, b5/b6, b6/b7, b7/b0,
+    b0/m1, b1/m1, b7/m0, b6/m0, b5/m0, b2/m2, b1/m2, b3/m3, b4/m3, b5/m3,
+    b0/o3, b7/o2, b6/o1, b5/o0, b4/o7, b3/o6, b2/o5, b1/o4,
+    m0/o0, m0/o1, m0/o7, m1/o1, m1/o2, m1/o3, m2/o3, m2/o4, m2/o5, m3/o5, m3/o6, m3/o7,
+    o0/o1, o1/o2, o2/o3, o3/o4, o4/o5, o5/o6, o6/o7, o7/o0
+  } {
+    \draw[gray!50, thin] (\a) -- (\b);
+  }
+
+  % draw nodes on top
+  \foreach \name in {b0,b1,b2,b3,b4,b5,b6,b7} {
+    \fill[BrickRed] (\name) circle (2pt);
+  }
+  \foreach \name in {o0,o1,o2,o3,o4,o5,o6,o7,m0,m1,m2,m3} {
+    \fill[BrickRed!60!black] (\name) circle (1.8pt);
+  }
+
+  % sub-caption
+  \node[sublabel] at ({3*\cellsize}, -0.2) {(d) 網格 / 圖表示};
+\end{scope}
+
+\end{tikzpicture}%
+}
+\caption{同一幾何（矩形域中的圓形障礙物）在四種輸入表示法下的視覺對比。
+(a)~直接座標僅記錄位置，不含形狀資訊；
+(b)~二值遮罩區分固體與流體，但無距離資訊；
+(c)~SDF 以連續色階同時編碼形狀、距離與內外關係（紅色為固體內部，綠色為流體）；
+(d)~非結構化網格以節點與邊自由適配幾何邊界，但需要 GNN 而非 CNN 來處理。}
+\label{fig:input-repr}
+\end{figure}

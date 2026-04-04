@@ -81,6 +81,10 @@ PhysicsNeMo 資料中心範例選擇 3D U-Net 作為核心架構來預測熱通�
   \item \textbf{網格/圖表示（Mesh / Graph representation）：}以節點與邊描述幾何，靈活性最高但與 CNN 的規則柵格不相容，需要圖神經網路（GNN）等不同架構（見第~\ref{sec:beyond-grids}~章）。
 \end{itemize}
 
+\input{figures/input-repr}
+
+\Cref{fig:input-repr} 以同一個圓形障礙物為例，直觀對比了這四種表示法的差異。
+
 對於基於體素的方法，SDF 已成為主流選擇，原因有三。
 第一，一個 SDF 即可編碼任意複雜的幾何——不需要為每種幾何類型設計不同的輸入格式。
 第二，SDF 是平滑的連續函數，比銳利的二值遮罩更容易讓神經網路學習。
